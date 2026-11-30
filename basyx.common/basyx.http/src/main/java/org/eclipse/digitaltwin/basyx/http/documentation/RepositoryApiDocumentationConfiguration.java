@@ -26,11 +26,13 @@
 package org.eclipse.digitaltwin.basyx.http.documentation;
 
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.internal.util.ReflectionHelper;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.internal.ReflectionAnnotationIntrospector;
 import org.springframework.context.annotation.Bean;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
+
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import io.swagger.v3.core.jackson.ModelResolver;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -61,9 +63,8 @@ public class RepositoryApiDocumentationConfiguration {
 	}
 	
 	/**
-	 * swagger-core still uses Jackson 2 for schema resolution, whereas the payload
-	 * (de-)serialization uses Jackson 3. Therefore, a dedicated Jackson 2 mapper
-	 * mirroring the AAS4J configuration is provided for the API documentation.
+	 * Provides swagger-core with a mapper mirroring the AAS4J configuration so
+	 * that the generated API documentation matches the actual payloads.
 	 */
 	@Bean
 	public ModelResolver modelResolver() {
@@ -72,8 +73,8 @@ public class RepositoryApiDocumentationConfiguration {
 
 	private static ObjectMapper createDocumentationObjectMapper() {
 		JsonMapper.Builder builder = JsonMapper.builder()
-				.serializationInclusion(JsonInclude.Include.NON_NULL)
-				.annotationIntrospector(new Aas4JOpenApiAnnotationIntrospector());
+				.changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL))
+				.annotationIntrospector(new ReflectionAnnotationIntrospector());
 		ReflectionHelper.JSON_MIXINS.forEach(builder::addMixIn);
 		return builder.build();
 	}
