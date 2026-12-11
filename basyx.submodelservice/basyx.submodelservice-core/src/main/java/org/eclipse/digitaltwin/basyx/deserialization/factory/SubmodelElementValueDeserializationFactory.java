@@ -38,6 +38,7 @@ import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElement
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementListValue;
 
 import org.eclipse.digitaltwin.basyx.deserialization.exception.SubmodelElementValueDeserializationException;
+import org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.JsonNumberNode;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.BasicEventValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
@@ -100,6 +101,9 @@ public class SubmodelElementValueDeserializationFactory {
 	}
 
 	private static PropertyValue createPropertyValue(JsonNode node) {
+		if (node instanceof JsonNumberNode jsonNumber)
+			return new PropertyValue(jsonNumber.getText(), PropertyValue.JsonType.NUMBER);
+
 		if (node.isNumber())
 			// toString, not toPlainString: 1e999999999 would expand to a billion digits
 			return new PropertyValue(node.isDouble() ? node.asString() : node.decimalValue().toString(), PropertyValue.JsonType.NUMBER);

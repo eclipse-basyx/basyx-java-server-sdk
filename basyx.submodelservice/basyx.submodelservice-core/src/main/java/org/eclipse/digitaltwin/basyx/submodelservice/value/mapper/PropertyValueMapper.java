@@ -60,6 +60,7 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 	private static final Pattern XSD_INTEGER = Pattern.compile("[+-]?[0-9]+");
 	private static final Pattern XSD_DECIMAL = Pattern.compile("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)");
 	private static final Pattern XSD_DOUBLE = Pattern.compile("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?");
+	private static final Pattern JSON_NUMBER = Pattern.compile("-?(0|[1-9]\\d*)(\\.\\d+)?([eE][+-]?\\d+)?");
 
 	private Property property;
 	
@@ -96,19 +97,18 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 		if (actual != expected)
 			throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be a JSON %s", property.getIdShort(), property.getValueType(), expected == JsonType.STRING ? "string" : expected.name().toLowerCase() + " or string"));
 
-		property.setValue(actual == JsonType.NUMBER ? toLexicalNumber(propertyValue.getValue()) : propertyValue.getValue());
+		property.setValue(actual == JsonType.NUMBER ? toLexicalNumber(propertyValue.getValue(), property.getValueType(), property.getIdShort()) : propertyValue.getValue());
 	}
 
 	/**
 	 * Converts a JSON number to the lexical form of the Property's valueType
 	 */
-	private String toLexicalNumber(String jsonNumber) {
-		DataTypeDefXsd valueType = property.getValueType();
-
+	private static String toLexicalNumber(String jsonNumber, DataTypeDefXsd valueType, String idShort) {
 		// The JSON number syntax is a valid xs:double and xs:float lexical form
 		if (valueType == DataTypeDefXsd.DOUBLE || valueType == DataTypeDefXsd.FLOAT) {
-			if (!isFinite(jsonNumber, valueType))
-				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' is out of range for valueType '%s'", property.getIdShort(), valueType));
+			// BigDecimal is how the value is read back; it rejects exponents outside the int range, e.g. 1e-99999999999
+			if (!isFinite(jsonNumber, valueType) || !isBigDecimal(jsonNumber))
+				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' is out of range for valueType '%s'", idShort, valueType));
 
 			return jsonNumber;
 		}
@@ -117,7 +117,7 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 
 		// Checked before toPlainString(), which would expand 1e999999999 to a billion digits
 		if (number.precision() - number.scale() > MAX_NUMBER_LENGTH || number.scale() > MAX_NUMBER_LENGTH)
-			throw tooLong();
+			throw tooLong(idShort);
 
 		String lexical;
 		if (valueType == DataTypeDefXsd.DECIMAL) {
@@ -126,19 +126,48 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 			try {
 				lexical = number.toBigIntegerExact().toString();
 			} catch (ArithmeticException e) {
-				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be an integer", property.getIdShort(), valueType));
+				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be an integer", idShort, valueType));
 			}
 		}
 
 		// Longer values would be written back as a JSON string
 		if (lexical.length() > MAX_NUMBER_LENGTH)
-			throw tooLong();
+			throw tooLong(idShort);
 
 		return lexical;
 	}
 
-	private IllegalArgumentException tooLong() {
-		return new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' is longer than %d characters", property.getIdShort(), MAX_NUMBER_LENGTH));
+	private static IllegalArgumentException tooLong(String idShort) {
+		return new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' is longer than %d characters", idShort, MAX_NUMBER_LENGTH));
+	}
+
+	/**
+	 * Converts a numeric lexical value to JSON number syntax
+	 * 
+	 * @return the JSON number, or null if it has none or would be longer than
+	 *         {@link #MAX_NUMBER_LENGTH}
+	 */
+	public static String toJsonNumber(String lexical) {
+		// Checked first: BigDecimal parsing is quadratic in the number of digits
+		if (lexical == null || lexical.length() > MAX_NUMBER_LENGTH)
+			return null;
+
+		if (JSON_NUMBER.matcher(lexical).matches())
+			return lexical;
+
+		// XSD lexical forms that JSON does not allow, e.g. "+5", "007", ".5"
+		String number;
+		try {
+			number = new BigDecimal(lexical).toString();
+		} catch (NumberFormatException e) {
+			return null;
+		}
+
+		// BigDecimal has no negative zero, e.g. "-.0"
+		if (lexical.startsWith("-") && !number.startsWith("-"))
+			number = "-" + number;
+
+		return number.length() > MAX_NUMBER_LENGTH ? null : number;
 	}
 
 	/**
@@ -151,14 +180,19 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 			return false;
 
 		String trimmed = lexical.trim();
+		Pattern lexicalForm = valueType == DataTypeDefXsd.DOUBLE || valueType == DataTypeDefXsd.FLOAT ? XSD_DOUBLE : valueType == DataTypeDefXsd.DECIMAL ? XSD_DECIMAL : XSD_INTEGER;
+		String jsonNumber = lexicalForm.matcher(trimmed).matches() ? toJsonNumber(trimmed) : null;
 
-		if (valueType == DataTypeDefXsd.DOUBLE || valueType == DataTypeDefXsd.FLOAT)
-			return XSD_DOUBLE.matcher(trimmed).matches() && isFinite(trimmed, valueType);
+		if (jsonNumber == null)
+			return false;
 
-		if (valueType == DataTypeDefXsd.DECIMAL)
-			return XSD_DECIMAL.matcher(trimmed).matches();
-
-		return XSD_INTEGER.matcher(trimmed).matches();
+		// The same check as when the written number is sent back
+		try {
+			toLexicalNumber(jsonNumber, valueType, null);
+			return true;
+		} catch (IllegalArgumentException e) {
+			return false;
+		}
 	}
 
 	private static boolean hasJsonBooleanForm(String lexical) {
@@ -168,6 +202,15 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 	private static boolean isFinite(String number, DataTypeDefXsd valueType) {
 		try {
 			return valueType == DataTypeDefXsd.FLOAT ? Float.isFinite(Float.parseFloat(number)) : Double.isFinite(Double.parseDouble(number));
+		} catch (NumberFormatException e) {
+			return false;
+		}
+	}
+
+	private static boolean isBigDecimal(String number) {
+		try {
+			new BigDecimal(number);
+			return true;
 		} catch (NumberFormatException e) {
 			return false;
 		}

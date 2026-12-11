@@ -26,6 +26,7 @@
 
 package org.eclipse.digitaltwin.basyx.deserialization.factory;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
@@ -59,7 +60,11 @@ public class SubmodelElementListValueDeserializationFactory {
 	 * 
 	 */
 	public SubmodelElementListValue create() throws JacksonException {
-		List<SubmodelElementValue> submodelElementValues = ctxt.readTreeAsValue(node, ctxt.getTypeFactory().constructCollectionType(List.class, SubmodelElementValue.class));
+		List<SubmodelElementValue> submodelElementValues = new ArrayList<>();
+
+		// Not ctxt.readTreeAsValue: it would read the numbers again without their text as sent
+		for (JsonNode element : node)
+			submodelElementValues.add(new SubmodelElementValueDeserializationFactory().create(ctxt, element));
 		
 		return new SubmodelElementListValue(submodelElementValues);
 	}

@@ -94,6 +94,9 @@ public class TestPropertyValueOnlyJsonType {
 		assertEquals("\"1e99999999999\"", serialize(DataTypeDefXsd.DECIMAL, "1e99999999999"));
 		assertEquals("\"1e99999999999\"", serialize(DataTypeDefXsd.DOUBLE, "1e99999999999"));
 		assertEquals("\"1e39\"", serialize(DataTypeDefXsd.FLOAT, "1e39"));
+		// Finite, but read back as BigDecimal, which allows only int exponents
+		assertEquals("\"1e-99999999999\"", serialize(DataTypeDefXsd.DOUBLE, "1e-99999999999"));
+		assertEquals("\"0e99999999999\"", serialize(DataTypeDefXsd.FLOAT, "0e99999999999"));
 		assertEquals("\"\u0661\u0662\"", serialize(DataTypeDefXsd.INT, "\u0661\u0662"));
 		assertEquals("\"yes\"", serialize(DataTypeDefXsd.BOOLEAN, "yes"));
 	}
@@ -101,8 +104,9 @@ public class TestPropertyValueOnlyJsonType {
 	@Test
 	public void everyWrittenValueIsAcceptedBack() {
 		Map<DataTypeDefXsd, List<String>> storedValues = Map.of(DataTypeDefXsd.INT, List.of("5", "+5", "007", "-0", "1.5", "1e3", "abc"), DataTypeDefXsd.INTEGER, List.of("-" + "9".repeat(999), "9".repeat(1001)),
-				DataTypeDefXsd.DECIMAL, List.of("1.50", ".5", "5.", "-0.0", "1e5", "1e99999999999", "0." + "0".repeat(998) + "1"), DataTypeDefXsd.DOUBLE, List.of("-0", "1.5e10", "+.5", "INF", "1e99999999999", "1e400"),
-				DataTypeDefXsd.FLOAT, List.of("1e38", "1e39"), DataTypeDefXsd.BOOLEAN, List.of("1", "false", "yes"));
+				DataTypeDefXsd.DECIMAL, List.of("1.50", ".5", "5.", "-0.0", "1e5", "1e99999999999", "0." + "0".repeat(998) + "1", "-." + "0".repeat(997) + "1", "." + "1".repeat(999)),
+				DataTypeDefXsd.DOUBLE, List.of("-0", "-0.", "-.0e5", "1.5e10", "+.5", "INF", "1e99999999999", "1e400", "1e-99999999999", "-1e-99999999999", "1e-2147483648", "." + "5".repeat(999)),
+				DataTypeDefXsd.FLOAT, List.of("1e38", "1e39", "0e99999999999"), DataTypeDefXsd.BOOLEAN, List.of("1", "false", "yes"));
 
 		storedValues.forEach((valueType, values) -> values.forEach(value -> {
 			String json = serialize(valueType, value);
@@ -172,6 +176,31 @@ public class TestPropertyValueOnlyJsonType {
 	}
 
 	@Test
+	public void setValueRejectsDoubleWithExponentOutsideIntRange() {
+		Property property = createProperty(DataTypeDefXsd.DOUBLE, null);
+
+		assertThrows(IllegalArgumentException.class, () -> new PropertyValueMapper(property).setValue(new PropertyValue("1e-99999999999", PropertyValue.JsonType.NUMBER)));
+	}
+
+	@Test
+	public void setValueKeepsDoubleAsSent() {
+		assertEquals("0.0000001", deserializeAndSet(DataTypeDefXsd.DOUBLE, "0.0000001"));
+		assertEquals("1e2", deserializeAndSet(DataTypeDefXsd.DOUBLE, "1e2"));
+		assertEquals("2.50E-3", deserializeAndSet(DataTypeDefXsd.FLOAT, "2.50E-3"));
+	}
+
+	@Test
+	public void negativeZeroKeepsSign() {
+		assertEquals("-0", serialize(DataTypeDefXsd.DOUBLE, "-0."));
+		assertEquals("-0.0", serialize(DataTypeDefXsd.DOUBLE, "-.0"));
+		assertEquals("-0", serialize(DataTypeDefXsd.DOUBLE, "-00"));
+		assertEquals("-0E+4", serialize(DataTypeDefXsd.DOUBLE, "-.0e5"));
+
+		for (String value : List.of("-0.", "-.0", "-00", "-00.0", "-.0e5"))
+			assertEquals("-0.0", deserializeAndSet(DataTypeDefXsd.DOUBLE, serialize(DataTypeDefXsd.DOUBLE, value)), value);
+	}
+
+	@Test
 	public void setValueRejectsNonIntegerForIntegerValueType() {
 		assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.INT, "1.5"));
 	}
@@ -238,6 +267,23 @@ public class TestPropertyValueOnlyJsonType {
 		new SubmodelElementCollectionValueMapper(new DefaultSubmodelElementCollection.Builder().idShort("c").value(List.of(property)).build()).setValue(value);
 
 		assertEquals("126789672374892739424.543233", property.getValue());
+	}
+
+	@Test
+	public void nestedDoubleIsKeptAsSent() {
+		SubmodelElementCollectionValue value = (SubmodelElementCollectionValue) mapper.readValue("{\"prop\":1e2}", SubmodelElementValue.class);
+
+		Property property = createProperty(DataTypeDefXsd.DOUBLE, null);
+		new SubmodelElementCollectionValueMapper(new DefaultSubmodelElementCollection.Builder().idShort("c").value(List.of(property)).build()).setValue(value);
+
+		assertEquals("1e2", property.getValue());
+	}
+
+	@Test
+	public void doubleInListIsKeptAsSent() {
+		SubmodelElementListValue value = (SubmodelElementListValue) mapper.readValue("[1e2]", SubmodelElementValue.class);
+
+		assertEquals("1e2", ((PropertyValue) value.getSubmodelElementValues().get(0)).getValue());
 	}
 
 	private void assertRoundTrip(DataTypeDefXsd valueType, String value) {
