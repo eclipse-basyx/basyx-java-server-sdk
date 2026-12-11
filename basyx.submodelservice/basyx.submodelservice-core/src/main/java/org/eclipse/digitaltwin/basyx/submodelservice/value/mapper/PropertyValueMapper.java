@@ -29,6 +29,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonSerializer;
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
@@ -61,6 +62,8 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 	private static final Pattern XSD_DECIMAL = Pattern.compile("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)");
 	private static final Pattern XSD_DOUBLE = Pattern.compile("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?");
 	private static final Pattern JSON_NUMBER = Pattern.compile("-?(0|[1-9]\\d*)(\\.\\d+)?([eE][+-]?\\d+)?");
+
+	private static final JsonSerializer SERIALIZER = new JsonSerializer();
 
 	private Property property;
 	
@@ -95,7 +98,7 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 		}
 
 		if (actual != expected)
-			throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be a JSON %s", property.getIdShort(), property.getValueType(), expected == JsonType.STRING ? "string" : expected.name().toLowerCase() + " or string"));
+			throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be a JSON %s", property.getIdShort(), toXsdName(property.getValueType()), expected == JsonType.STRING ? "string" : expected.name().toLowerCase() + " or string"));
 
 		property.setValue(actual == JsonType.NUMBER ? toLexicalNumber(propertyValue.getValue(), property.getValueType(), property.getIdShort()) : propertyValue.getValue());
 	}
@@ -108,7 +111,7 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 		if (valueType == DataTypeDefXsd.DOUBLE || valueType == DataTypeDefXsd.FLOAT) {
 			// BigDecimal is how the value is read back; it rejects exponents outside the int range, e.g. 1e-99999999999
 			if (!isFinite(jsonNumber, valueType) || !isBigDecimal(jsonNumber))
-				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' is out of range for valueType '%s'", idShort, valueType));
+				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' is out of range for valueType '%s'", idShort, toXsdName(valueType)));
 
 			return jsonNumber;
 		}
@@ -126,7 +129,7 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 			try {
 				lexical = number.toBigIntegerExact().toString();
 			} catch (ArithmeticException e) {
-				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be an integer", idShort, valueType));
+				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be an integer", idShort, toXsdName(valueType)));
 			}
 		}
 
@@ -214,6 +217,13 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 		} catch (NumberFormatException e) {
 			return false;
 		}
+	}
+
+	/**
+	 * @return the name of the valueType as serialized, e.g. xs:int
+	 */
+	private static String toXsdName(DataTypeDefXsd valueType) {
+		return SERIALIZER.toNode(valueType).asString();
 	}
 
 	private static JsonType getJsonType(DataTypeDefXsd valueType) {

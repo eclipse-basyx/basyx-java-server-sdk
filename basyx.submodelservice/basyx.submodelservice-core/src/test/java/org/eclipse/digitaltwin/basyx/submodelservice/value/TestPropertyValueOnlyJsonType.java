@@ -138,6 +138,14 @@ public class TestPropertyValueOnlyJsonType {
 	}
 
 	@Test
+	public void errorMessageNamesValueTypeAsSerialized() {
+		assertEquals("The ValueOnly value of Property 'prop' with valueType 'xs:int' must be a JSON number or string", assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.INT, "true")).getMessage());
+		assertEquals("The ValueOnly value of Property 'prop' with valueType 'xs:anyURI' must be a JSON string", assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.ANY_URI, "18")).getMessage());
+		assertEquals("The ValueOnly value of Property 'prop' with valueType 'xs:unsignedLong' must be an integer", assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.UNSIGNED_LONG, "1.5")).getMessage());
+		assertEquals("The ValueOnly value of Property 'prop' is out of range for valueType 'xs:double'", assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.DOUBLE, "1e400")).getMessage());
+	}
+
+	@Test
 	public void setValueFromPlainPropertyValueIsNotChecked() {
 		Property property = createProperty(DataTypeDefXsd.INT, "1");
 		new PropertyValueMapper(property).setValue(new PropertyValue("18"));
