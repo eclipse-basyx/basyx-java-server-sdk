@@ -1,7 +1,7 @@
 {
     "statements": [
         {
-            "MaxRotationSpeed": "2456"
+            "MaxRotationSpeed": 2456
         },
         {
             "RotationSpeedRange": {

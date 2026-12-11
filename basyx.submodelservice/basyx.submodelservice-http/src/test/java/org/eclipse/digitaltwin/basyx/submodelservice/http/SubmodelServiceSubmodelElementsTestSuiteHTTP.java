@@ -104,7 +104,8 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 
 	@Test
 	public void getPropertyValue() throws IOException, ParseException {
-		String expectedValue = wrapStringValue("5000");
+		// IDTA-01001, ValueOnly data type to value mapping: xs:integer is a JSON number
+		String expectedValue = "5000";
 
 		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
 
@@ -122,7 +123,8 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 
 	@Test
 	public void setPropertyValue() throws IOException, ParseException {
-		String expectedValue = wrapStringValue("2567");
+		// IDTA-01001, ValueOnly data type to value mapping: xs:integer is a JSON number
+		String expectedValue = "2567";
 
 		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, expectedValue);
 		assertEquals(HttpStatus.NO_CONTENT.value(), writeResponse.getCode());
@@ -130,6 +132,22 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
 
 		BaSyxHttpTestUtils.assertSameJSONContent(expectedValue, BaSyxHttpTestUtils.getResponseAsString(response));
+	}
+
+	@Test
+	public void setPropertyValueWithJsonStringForNumericValueType() throws IOException, ParseException {
+		// IDTA-01001, ValueOnly data type to value mapping: a JSON string is not a valid xs:integer value
+		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, wrapStringValue("2567"));
+		assertEquals(HttpStatus.BAD_REQUEST.value(), writeResponse.getCode());
+
+		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
+		BaSyxHttpTestUtils.assertSameJSONContent(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_VALUE, BaSyxHttpTestUtils.getResponseAsString(response));
+	}
+
+	@Test
+	public void setPropertyValueWithJsonBooleanForNumericValueType() throws IOException {
+		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, "true");
+		assertEquals(HttpStatus.BAD_REQUEST.value(), writeResponse.getCode());
 	}
 
 	@Test

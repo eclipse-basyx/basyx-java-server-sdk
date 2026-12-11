@@ -4,12 +4,12 @@
       "min": 200,
       "max": 300
     },
-    "5000"
+    5000
   ],
   "EntityData": {
     "statements": [
       {
-        "MaxRotationSpeed": "5000"
+        "MaxRotationSpeed": 5000
       },
       {
         "RotationSpeedRange": {
@@ -60,7 +60,7 @@
     "value": "Test content of XML file"
   },
   "SubmodelElementCollection": {
-    "MaxRotationSpeed": "5000",
+    "MaxRotationSpeed": 5000,
     "FileData": {
       "contentType": "application/json",
       "value": "testFile.json"
@@ -95,7 +95,7 @@
     },
     "annotation": [
       {
-        "MaxRotationSpeed": "5000"
+        "MaxRotationSpeed": 5000
       },
       {
         "RotationSpeedRange": {
@@ -105,7 +105,7 @@
       }
     ]
   },
-  "MaxRotationSpeed": "5000",
+  "MaxRotationSpeed": 5000,
   "RotationSpeedRange": {
     "min": 200,
     "max": 300

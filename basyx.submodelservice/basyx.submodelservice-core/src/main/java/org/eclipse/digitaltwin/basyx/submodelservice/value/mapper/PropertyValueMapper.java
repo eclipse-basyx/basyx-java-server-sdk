@@ -24,8 +24,14 @@
  ******************************************************************************/
 package org.eclipse.digitaltwin.basyx.submodelservice.value.mapper;
 
+import java.util.EnumSet;
+import java.util.Set;
+
+import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
+
+import tools.jackson.databind.node.JsonNodeType;
 
 /**
  * Maps {@link Property} value to {@link PropertyValue} 
@@ -34,6 +40,11 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
  *
  */
 public class PropertyValueMapper implements ValueMapper<PropertyValue> {
+	// IDTA-01001, ValueOnly "Data type to value mapping": these types are JSON numbers
+	private static final Set<DataTypeDefXsd> NUMBER_TYPES = EnumSet.of(DataTypeDefXsd.DECIMAL, DataTypeDefXsd.INTEGER, DataTypeDefXsd.DOUBLE, DataTypeDefXsd.FLOAT, DataTypeDefXsd.BYTE, DataTypeDefXsd.SHORT, DataTypeDefXsd.INT, DataTypeDefXsd.LONG,
+			DataTypeDefXsd.UNSIGNED_BYTE, DataTypeDefXsd.UNSIGNED_SHORT, DataTypeDefXsd.UNSIGNED_INT, DataTypeDefXsd.UNSIGNED_LONG, DataTypeDefXsd.POSITIVE_INTEGER, DataTypeDefXsd.NON_NEGATIVE_INTEGER, DataTypeDefXsd.NEGATIVE_INTEGER,
+			DataTypeDefXsd.NON_POSITIVE_INTEGER);
+
 	private Property property;
 	
 	public PropertyValueMapper(Property property) {
@@ -42,11 +53,27 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 
 	@Override
 	public PropertyValue getValue() {
-		return new PropertyValue(property.getValue());
+		return new PropertyValue(property.getValue(), getJsonType(property.getValueType()));
 	}
 
 	@Override
 	public void setValue(PropertyValue propertyValue) {
+		JsonNodeType expected = getJsonType(property.getValueType());
+
+		// Only a value read from ValueOnly JSON carries a JSON type
+		if (propertyValue.getJsonType() != null && propertyValue.getJsonType() != expected)
+			throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be a JSON %s", property.getIdShort(), property.getValueType(), expected.name().toLowerCase()));
+
 		property.setValue(propertyValue.getValue());
+	}
+
+	private static JsonNodeType getJsonType(DataTypeDefXsd valueType) {
+		if (NUMBER_TYPES.contains(valueType))
+			return JsonNodeType.NUMBER;
+
+		if (valueType == DataTypeDefXsd.BOOLEAN)
+			return JsonNodeType.BOOLEAN;
+
+		return JsonNodeType.STRING;
 	}
 }

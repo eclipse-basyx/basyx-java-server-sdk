@@ -19,7 +19,7 @@
 	},
 	"annotation": [
         {
-            "MaxRotationSpeed": "7543"
+            "MaxRotationSpeed": 7543
         },
         {
             "RotationSpeedRange": {

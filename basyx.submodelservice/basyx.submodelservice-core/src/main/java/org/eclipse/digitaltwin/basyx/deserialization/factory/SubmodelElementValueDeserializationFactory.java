@@ -79,7 +79,7 @@ public class SubmodelElementValueDeserializationFactory {
 		} else if (isTypeOfFileBlobValue(node)) {
 			return ctxt.readTreeAsValue(node, FileBlobValue.class);
 		} else if (isTypeOfPropertyValue(node)) {
-			return ctxt.readTreeAsValue(node, PropertyValue.class);
+			return new PropertyValue(node.isNumber() ? node.decimalValue().toPlainString() : node.asString(), node.getNodeType());
 		} else if (isTypeOfEntityValue(node)) {
 			return ctxt.readTreeAsValue(node, EntityValue.class);
 		} else if (isTypeOfReferenceElementValue(node)) {

@@ -56,7 +56,7 @@ public class SubmodelElementValueDeserializationUtil {
 	}
 
 	public static boolean isTypeOfPropertyValue(JsonNode node) {
-		return node.isValueNode() && node.isString();
+		return node.isString() || node.isNumber() || node.isBoolean();
 	}
 
 	public static boolean isTypeOfBasicEventValue(JsonNode node) {

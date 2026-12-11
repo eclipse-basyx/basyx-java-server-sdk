@@ -26,6 +26,8 @@ package org.eclipse.digitaltwin.basyx.submodelservice.value;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 
+import tools.jackson.databind.node.JsonNodeType;
+
 /**
  * Represents the submodel element {@link Property} value
  * 
@@ -34,6 +36,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Property;
  */
 public class PropertyValue implements SubmodelElementValue {
 	private String value;
+	private JsonNodeType jsonType;
 	
 	@SuppressWarnings("unused")
 	private PropertyValue() {
@@ -44,8 +47,26 @@ public class PropertyValue implements SubmodelElementValue {
 		this.value = value;
 	}
 
+	/**
+	 * @param value    the lexical value
+	 * @param jsonType the JSON type of the ValueOnly representation, as mapped
+	 *                 from the Property's valueType (IDTA-01001, data type to
+	 *                 value mapping), or null if not known
+	 */
+	public PropertyValue(String value, JsonNodeType jsonType) {
+		this.value = value;
+		this.jsonType = jsonType;
+	}
+
 	public String getValue() {
 		return value;
+	}
+
+	/**
+	 * @return the JSON type of the ValueOnly representation, or null if not known
+	 */
+	public JsonNodeType getJsonType() {
+		return jsonType;
 	}
 	
 	@Override

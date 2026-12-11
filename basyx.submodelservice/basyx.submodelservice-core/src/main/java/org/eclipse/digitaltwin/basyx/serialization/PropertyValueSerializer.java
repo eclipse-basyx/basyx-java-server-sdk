@@ -26,12 +26,13 @@
 
 package org.eclipse.digitaltwin.basyx.serialization;
 
-import java.io.IOException;
+import java.math.BigDecimal;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.node.JsonNodeType;
 
 /**
  * Serializes a {@link PropertyValue} as described in DotAAS Part 2
@@ -43,7 +44,44 @@ public class PropertyValueSerializer extends ValueSerializer<PropertyValue> {
 
 	@Override
 	public void serialize(PropertyValue value, JsonGenerator gen, SerializationContext serializers) {
-		gen.writeString(value.getValue());
+		String lexical = value.getValue();
+
+		if (lexical != null && value.getJsonType() == JsonNodeType.NUMBER) {
+			BigDecimal number = parseNumber(lexical);
+
+			if (number != null) {
+				gen.writeNumber(number);
+				return;
+			}
+		}
+
+		if (lexical != null && value.getJsonType() == JsonNodeType.BOOLEAN) {
+			Boolean bool = parseBoolean(lexical);
+
+			if (bool != null) {
+				gen.writeBoolean(bool);
+				return;
+			}
+		}
+
+		// Strings, unknown types and stored values without a JSON form (e.g. INF, NaN)
+		gen.writeString(lexical);
+	}
+
+	private static BigDecimal parseNumber(String lexical) {
+		try {
+			return new BigDecimal(lexical.trim());
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
+	private static Boolean parseBoolean(String lexical) {
+		return switch (lexical.trim()) {
+		case "true", "1" -> Boolean.TRUE;
+		case "false", "0" -> Boolean.FALSE;
+		default -> null;
+		};
 	}
 
 }
