@@ -27,6 +27,7 @@ package org.eclipse.digitaltwin.basyx.deserialization.util;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
@@ -40,7 +41,13 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.RelationshipElementValue;
 
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.DecimalNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -55,8 +62,78 @@ public class SubmodelElementValueDeserializationUtil {
 		throw new IllegalStateException("Utility class");
 	}
 
+	/**
+	 * Reads a JSON tree like {@link DeserializationContext#readTree(JsonParser)},
+	 * but keeps floating-point numbers exact (as {@link JsonNumberNode}, -0.0 as
+	 * double) instead of rounding them to double, so that ValueOnly values keep
+	 * the number as sent
+	 */
+	public static JsonNode readTreeWithExactNumbers(JsonParser p, DeserializationContext ctxt) {
+		JsonNodeFactory nodeFactory = ctxt.getNodeFactory();
+		JsonToken token = p.currentToken();
+
+		if (token == JsonToken.START_OBJECT || token == JsonToken.PROPERTY_NAME) {
+			ObjectNode objectNode = nodeFactory.objectNode();
+
+			if (token == JsonToken.START_OBJECT)
+				token = p.nextToken();
+
+			for (; token == JsonToken.PROPERTY_NAME; token = p.nextToken()) {
+				String name = p.currentName();
+				p.nextToken();
+				objectNode.set(name, readTreeWithExactNumbers(p, ctxt));
+			}
+
+			return objectNode;
+		}
+
+		if (token == JsonToken.START_ARRAY) {
+			ArrayNode arrayNode = nodeFactory.arrayNode();
+
+			while (p.nextToken() != JsonToken.END_ARRAY)
+				arrayNode.add(readTreeWithExactNumbers(p, ctxt));
+
+			return arrayNode;
+		}
+
+		// Keeps the sign of -0 for xs:double and xs:float, as -0.0 below
+		if (token == JsonToken.VALUE_NUMBER_INT && p.getString().equals("-0"))
+			return nodeFactory.numberNode(-0.0d);
+
+		if (token == JsonToken.VALUE_NUMBER_FLOAT) {
+			BigDecimal number = p.getDecimalValue();
+
+			// BigDecimal has no negative zero
+			if (number.signum() == 0 && p.getString().startsWith("-"))
+				return nodeFactory.numberNode(-0.0d);
+
+			// Keeps the number as sent, e.g. 1e2 not 1E+2
+			return new JsonNumberNode(number, p.getString());
+		}
+
+		return ctxt.readTree(p);
+	}
+
+	/**
+	 * A JSON number that keeps its text as sent
+	 */
+	public static class JsonNumberNode extends DecimalNode {
+		private static final long serialVersionUID = 1L;
+
+		private final String text;
+
+		public JsonNumberNode(BigDecimal value, String text) {
+			super(value);
+			this.text = text;
+		}
+
+		public String getText() {
+			return text;
+		}
+	}
+
 	public static boolean isTypeOfPropertyValue(JsonNode node) {
-		return node.isValueNode() && node.isString();
+		return node.isString() || node.isNumber() || node.isBoolean();
 	}
 
 	public static boolean isTypeOfBasicEventValue(JsonNode node) {

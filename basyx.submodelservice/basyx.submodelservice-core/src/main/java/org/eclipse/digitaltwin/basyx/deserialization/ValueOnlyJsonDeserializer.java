@@ -28,6 +28,7 @@ package org.eclipse.digitaltwin.basyx.deserialization;
 
 
 import org.eclipse.digitaltwin.basyx.deserialization.factory.SubmodelElementValueDeserializationFactory;
+import org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
 
 import tools.jackson.core.JsonParser;
@@ -47,7 +48,7 @@ public class ValueOnlyJsonDeserializer extends ValueDeserializer<ValueOnly> {
 
 	@Override
 	public ValueOnly deserialize(JsonParser p, DeserializationContext ctxt) {
-		JsonNode node = ctxt.readTree(p);
+		JsonNode node = SubmodelElementValueDeserializationUtil.readTreeWithExactNumbers(p, ctxt);
 		
 		String idShort = node.propertyNames().iterator().next();
 		

@@ -33,6 +33,7 @@ import org.eclipse.digitaltwin.basyx.core.exceptions.SubmodelElementNotADataElem
 import org.eclipse.digitaltwin.basyx.core.pagination.CursorResult;
 import org.eclipse.digitaltwin.basyx.core.pagination.PaginationInfo;
 import org.eclipse.digitaltwin.basyx.core.pagination.PaginationSupport;
+import org.eclipse.digitaltwin.basyx.serialization.DeepCopyUtil;
 import org.eclipse.digitaltwin.basyx.submodelservice.backend.SubmodelBackend;
 import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.HierarchicalSubmodelElementParser;
 import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.SubmodelElementIdShortHelper;
@@ -103,7 +104,11 @@ public class InMemorySubmodelBackend extends InMemoryCrudRepository<Submodel> im
     @SuppressWarnings("unchecked")
     @Override
     public synchronized void setSubmodelElementValue(String submodelId, String idShort, SubmodelElementValue value) throws ElementDoesNotExistException {
-        SubmodelElementValueMapperFactory.create(getSubmodelElement(submodelId, idShort)).setValue(value);
+        SubmodelElement submodelElement = getSubmodelElement(submodelId, idShort);
+
+        // Apply to a copy first, so that a value rejected part-way leaves the stored element unchanged
+        SubmodelElementValueMapperFactory.create(DeepCopyUtil.deepCopy(submodelElement, SubmodelElement.class, submodelElement.getIdShort())).setValue(value);
+        SubmodelElementValueMapperFactory.create(submodelElement).setValue(value);
     }
 
     @Override

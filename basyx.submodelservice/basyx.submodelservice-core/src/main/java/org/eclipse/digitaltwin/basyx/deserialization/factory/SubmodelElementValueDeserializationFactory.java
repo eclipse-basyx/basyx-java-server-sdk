@@ -38,6 +38,7 @@ import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElement
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementListValue;
 
 import org.eclipse.digitaltwin.basyx.deserialization.exception.SubmodelElementValueDeserializationException;
+import org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.JsonNumberNode;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.BasicEventValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
@@ -79,7 +80,7 @@ public class SubmodelElementValueDeserializationFactory {
 		} else if (isTypeOfFileBlobValue(node)) {
 			return ctxt.readTreeAsValue(node, FileBlobValue.class);
 		} else if (isTypeOfPropertyValue(node)) {
-			return ctxt.readTreeAsValue(node, PropertyValue.class);
+			return createPropertyValue(node);
 		} else if (isTypeOfEntityValue(node)) {
 			return ctxt.readTreeAsValue(node, EntityValue.class);
 		} else if (isTypeOfReferenceElementValue(node)) {
@@ -97,5 +98,19 @@ public class SubmodelElementValueDeserializationFactory {
 		}
 
 		throw new SubmodelElementValueDeserializationException();
+	}
+
+	private static PropertyValue createPropertyValue(JsonNode node) {
+		if (node instanceof JsonNumberNode jsonNumber)
+			return new PropertyValue(jsonNumber.getText(), PropertyValue.JsonType.NUMBER);
+
+		if (node.isNumber())
+			// toString, not toPlainString: 1e999999999 would expand to a billion digits
+			return new PropertyValue(node.isDouble() ? node.asString() : node.decimalValue().toString(), PropertyValue.JsonType.NUMBER);
+
+		if (node.isBoolean())
+			return new PropertyValue(node.asString(), PropertyValue.JsonType.BOOLEAN);
+
+		return new PropertyValue(node.asString(), PropertyValue.JsonType.STRING);
 	}
 }

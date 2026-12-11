@@ -104,7 +104,8 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 
 	@Test
 	public void getPropertyValue() throws IOException, ParseException {
-		String expectedValue = wrapStringValue("5000");
+		// IDTA-01001, ValueOnly data type to value mapping: xs:integer is a JSON number
+		String expectedValue = "5000";
 
 		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
 
@@ -122,7 +123,8 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 
 	@Test
 	public void setPropertyValue() throws IOException, ParseException {
-		String expectedValue = wrapStringValue("2567");
+		// IDTA-01001, ValueOnly data type to value mapping: xs:integer is a JSON number
+		String expectedValue = "2567";
 
 		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, expectedValue);
 		assertEquals(HttpStatus.NO_CONTENT.value(), writeResponse.getCode());
@@ -130,6 +132,33 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
 
 		BaSyxHttpTestUtils.assertSameJSONContent(expectedValue, BaSyxHttpTestUtils.getResponseAsString(response));
+	}
+
+	@Test
+	public void setPropertyValueWithJsonStringForNumericValueType() throws IOException, ParseException {
+		// As in basyx-go-components, a numeric valueType also accepts its lexical form as a JSON string
+		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, wrapStringValue("2567"));
+		assertEquals(HttpStatus.NO_CONTENT.value(), writeResponse.getCode());
+
+		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
+		BaSyxHttpTestUtils.assertSameJSONContent("2567", BaSyxHttpTestUtils.getResponseAsString(response));
+	}
+
+	@Test
+	public void getPropertyValueInconsistentWithValueTypeCanBeWrittenBack() throws IOException, ParseException {
+		String idShort = SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT;
+		assertEquals(HttpStatus.NO_CONTENT.value(), writeSubmodelElementValue(idShort, wrapStringValue("1.5")).getCode());
+
+		// Not an xs:integer value, so it is written as a JSON string, which is accepted again
+		String value = BaSyxHttpTestUtils.getResponseAsString(requestSubmodelElementValue(idShort));
+		BaSyxHttpTestUtils.assertSameJSONContent(wrapStringValue("1.5"), value);
+		assertEquals(HttpStatus.NO_CONTENT.value(), writeSubmodelElementValue(idShort, value).getCode());
+	}
+
+	@Test
+	public void setPropertyValueWithJsonBooleanForNumericValueType() throws IOException {
+		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, "true");
+		assertEquals(HttpStatus.BAD_REQUEST.value(), writeResponse.getCode());
 	}
 
 	@Test

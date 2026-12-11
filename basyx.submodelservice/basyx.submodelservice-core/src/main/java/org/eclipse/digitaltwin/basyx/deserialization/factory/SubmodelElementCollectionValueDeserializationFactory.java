@@ -67,7 +67,7 @@ public class SubmodelElementCollectionValueDeserializationFactory {
 		Map<String,SubmodelElementValue> valueOnlies = new HashMap<>();
 
 		for (Map.Entry<String, JsonNode> entry : node.properties()) {
-			SubmodelElementValue submodelElementValue = ctxt.readTreeAsValue(entry.getValue(), SubmodelElementValue.class);
+			SubmodelElementValue submodelElementValue = new SubmodelElementValueDeserializationFactory().create(ctxt, entry.getValue());
 			valueOnlies.put(entry.getKey(), submodelElementValue);
 		}
 

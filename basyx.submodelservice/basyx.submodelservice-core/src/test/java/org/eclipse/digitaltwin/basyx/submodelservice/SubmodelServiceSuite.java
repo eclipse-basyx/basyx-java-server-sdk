@@ -38,6 +38,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
@@ -51,6 +52,7 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.FileBlobValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.MultiLanguagePropertyValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -239,6 +241,21 @@ public abstract class SubmodelServiceSuite {
 		PropertyValue propertyElementValue = (PropertyValue) smService.getSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
 
 		assertEquals(expected, propertyElementValue.getValue());
+	}
+
+	@Test
+	public void setSubmodelElementCollectionValueWithRejectedNestedValueLeavesCollectionUnchanged() {
+		SubmodelService smService = getSubmodelService(DummySubmodelFactory.createTechnicalDataSubmodel());
+		String idShortPath = SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_SUBMODEL_ELEMENT_COLLECTION_ID_SHORT;
+
+		// FileData comes before MaxRotationSpeed (xs:integer), whose JSON boolean is rejected
+		SubmodelElementCollectionValue value = new SubmodelElementCollectionValue(Map.of(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_FILE_ID_SHORT, new FileBlobValue("text/plain", "changed.txt"),
+				SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, new PropertyValue("true", PropertyValue.JsonType.BOOLEAN)));
+
+		assertThrows(RuntimeException.class, () -> smService.setSubmodelElementValue(idShortPath, value));
+
+		SubmodelElementCollectionValue actual = (SubmodelElementCollectionValue) smService.getSubmodelElementValue(idShortPath);
+		assertEquals(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_FILE_VALUE, ((FileBlobValue) actual.getValue().get(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_FILE_ID_SHORT)).getValue());
 	}
 
 	@Test

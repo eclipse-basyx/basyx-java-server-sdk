@@ -26,9 +26,8 @@
 
 package org.eclipse.digitaltwin.basyx.serialization;
 
-import java.io.IOException;
-
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.PropertyValueMapper;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.SerializationContext;
@@ -43,7 +42,36 @@ public class PropertyValueSerializer extends ValueSerializer<PropertyValue> {
 
 	@Override
 	public void serialize(PropertyValue value, JsonGenerator gen, SerializationContext serializers) {
-		gen.writeString(value.getValue());
+		String lexical = value.getValue();
+
+		if (lexical != null && value.getJsonType() == PropertyValue.JsonType.NUMBER) {
+			String number = PropertyValueMapper.toJsonNumber(lexical.trim());
+
+			if (number != null) {
+				gen.writeNumber(number);
+				return;
+			}
+		}
+
+		if (lexical != null && value.getJsonType() == PropertyValue.JsonType.BOOLEAN) {
+			Boolean bool = parseBoolean(lexical);
+
+			if (bool != null) {
+				gen.writeBoolean(bool);
+				return;
+			}
+		}
+
+		// Strings, unknown types and stored values without a JSON form (e.g. INF, NaN)
+		gen.writeString(lexical);
+	}
+
+	private static Boolean parseBoolean(String lexical) {
+		return switch (lexical.trim()) {
+		case "true", "1" -> Boolean.TRUE;
+		case "false", "0" -> Boolean.FALSE;
+		default -> null;
+		};
 	}
 
 }

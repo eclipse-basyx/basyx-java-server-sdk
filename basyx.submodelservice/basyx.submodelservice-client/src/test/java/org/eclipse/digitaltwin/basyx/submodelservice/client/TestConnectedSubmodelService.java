@@ -26,13 +26,22 @@
 
 package org.eclipse.digitaltwin.basyx.submodelservice.client;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.Map;
+
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.basyx.core.pagination.PaginationInfo;
 import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
 import org.eclipse.digitaltwin.basyx.submodelrepository.SubmodelRepository;
 import org.eclipse.digitaltwin.basyx.submodelrepository.http.DummySubmodelRepositoryComponent;
+import org.eclipse.digitaltwin.basyx.submodelservice.DummySubmodelFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.SubmodelService;
+import org.eclipse.digitaltwin.basyx.submodelservice.SubmodelServiceHelper;
 import org.eclipse.digitaltwin.basyx.submodelservice.SubmodelServiceSuite;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.FileBlobValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -81,6 +90,35 @@ public class TestConnectedSubmodelService extends SubmodelServiceSuite {
 		java.io.File file = new java.io.File(fileValue);
 
 		return file.exists();
+	}
+
+	@Test
+	public void setSubmodelElementCollectionValueWithPlainPropertyValue() {
+		SubmodelService service = getSubmodelService(DummySubmodelFactory.createTechnicalDataSubmodel());
+		String idShortPath = SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_SUBMODEL_ELEMENT_COLLECTION_ID_SHORT;
+
+		service.setSubmodelElementValue(idShortPath, new SubmodelElementCollectionValue(Map.of(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_FILE_ID_SHORT, new FileBlobValue("text/plain", "changed.txt"),
+				SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, new PropertyValue("4200"))));
+
+		PropertyValue actual = getCollectionPropertyValue(service, idShortPath);
+		assertEquals("4200", actual.getValue());
+		assertEquals(PropertyValue.JsonType.NUMBER, actual.getJsonType());
+	}
+
+	@Test
+	public void setSubmodelElementCollectionValueReadFromService() {
+		SubmodelService service = getSubmodelService(DummySubmodelFactory.createTechnicalDataSubmodel());
+		String idShortPath = SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_SUBMODEL_ELEMENT_COLLECTION_ID_SHORT;
+
+		service.setSubmodelElementValue(idShortPath, service.getSubmodelElementValue(idShortPath));
+
+		assertEquals(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_VALUE, getCollectionPropertyValue(service, idShortPath).getValue());
+	}
+
+	private static PropertyValue getCollectionPropertyValue(SubmodelService service, String idShortPath) {
+		SubmodelElementCollectionValue value = (SubmodelElementCollectionValue) service.getSubmodelElementValue(idShortPath);
+
+		return (PropertyValue) value.getValue().get(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
 	}
 
 	@Override
