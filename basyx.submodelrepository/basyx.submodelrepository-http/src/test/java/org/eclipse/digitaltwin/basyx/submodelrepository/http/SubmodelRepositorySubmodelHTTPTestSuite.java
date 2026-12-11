@@ -59,6 +59,8 @@ import org.eclipse.digitaltwin.basyx.submodelservice.SubmodelServiceHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.ResourceUtils;
@@ -231,12 +233,13 @@ public abstract class SubmodelRepositorySubmodelHTTPTestSuite {
 		BaSyxHttpTestUtils.assertSameJSONContent(expected, getJSONWithoutCursorInfo(submodelsJSON));
 	}
 	
-	@Test
-	public void paginationWithNegativeLimit() throws IOException {
-		CloseableHttpResponse submodelsResponse = BaSyxHttpTestUtils.executeGetOnURL(getURL() + "?limit=-1");
+	@ParameterizedTest
+	@ValueSource(ints = { -1, 0 })
+	public void paginationWithInvalidLimit(int limit) throws IOException {
+		CloseableHttpResponse submodelsResponse = BaSyxHttpTestUtils.executeGetOnURL(getURL() + "?limit=" + limit);
 		assertEquals(HttpStatus.BAD_REQUEST.value(), submodelsResponse.getCode());
 
-		String submodelElementsURL = BaSyxSubmodelHttpTestUtils.getSpecificSubmodelAccessPath(getURL(), DummySubmodelFactory.SUBMODEL_TECHNICAL_DATA_ID) + "/submodel-elements?limit=-1";
+		String submodelElementsURL = BaSyxSubmodelHttpTestUtils.getSpecificSubmodelAccessPath(getURL(), DummySubmodelFactory.SUBMODEL_TECHNICAL_DATA_ID) + "/submodel-elements?limit=" + limit;
 		CloseableHttpResponse submodelElementsResponse = BaSyxHttpTestUtils.executeGetOnURL(submodelElementsURL);
 		assertEquals(HttpStatus.BAD_REQUEST.value(), submodelElementsResponse.getCode());
 	}
