@@ -25,12 +25,14 @@
 
 package org.eclipse.digitaltwin.basyx.submodelservice.value;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
@@ -84,6 +86,31 @@ public class TestPropertyValueOnlyJsonType {
 	}
 
 	@Test
+	public void storedValueInconsistentWithValueTypeIsWrittenAsString() {
+		// As in basyx-go-components: only values the JSON type can represent are written as numbers or booleans
+		assertEquals("\"1.5\"", serialize(DataTypeDefXsd.INT, "1.5"));
+		assertEquals("\"1e3\"", serialize(DataTypeDefXsd.INT, "1e3"));
+		assertEquals("\"1e5\"", serialize(DataTypeDefXsd.DECIMAL, "1e5"));
+		assertEquals("\"1e99999999999\"", serialize(DataTypeDefXsd.DECIMAL, "1e99999999999"));
+		assertEquals("\"1e99999999999\"", serialize(DataTypeDefXsd.DOUBLE, "1e99999999999"));
+		assertEquals("\"1e39\"", serialize(DataTypeDefXsd.FLOAT, "1e39"));
+		assertEquals("\"\u0661\u0662\"", serialize(DataTypeDefXsd.INT, "\u0661\u0662"));
+		assertEquals("\"yes\"", serialize(DataTypeDefXsd.BOOLEAN, "yes"));
+	}
+
+	@Test
+	public void everyWrittenValueIsAcceptedBack() {
+		Map<DataTypeDefXsd, List<String>> storedValues = Map.of(DataTypeDefXsd.INT, List.of("5", "+5", "007", "-0", "1.5", "1e3", "abc"), DataTypeDefXsd.INTEGER, List.of("-" + "9".repeat(999), "9".repeat(1001)),
+				DataTypeDefXsd.DECIMAL, List.of("1.50", ".5", "5.", "-0.0", "1e5", "1e99999999999", "0." + "0".repeat(998) + "1"), DataTypeDefXsd.DOUBLE, List.of("-0", "1.5e10", "+.5", "INF", "1e99999999999", "1e400"),
+				DataTypeDefXsd.FLOAT, List.of("1e38", "1e39"), DataTypeDefXsd.BOOLEAN, List.of("1", "false", "yes"));
+
+		storedValues.forEach((valueType, values) -> values.forEach(value -> {
+			String json = serialize(valueType, value);
+			assertDoesNotThrow(() -> deserializeAndSet(valueType, json), valueType + " " + value + " written as " + json);
+		}));
+	}
+
+	@Test
 	public void setValueFromMatchingJsonType() {
 		assertEquals("18", deserializeAndSet(DataTypeDefXsd.INT, "18"));
 		assertEquals("0.5", deserializeAndSet(DataTypeDefXsd.DOUBLE, "0.5"));
@@ -107,7 +134,7 @@ public class TestPropertyValueOnlyJsonType {
 	}
 
 	@Test
-	public void setValueWithoutJsonTypeIsNotChecked() {
+	public void setValueFromPlainPropertyValueIsNotChecked() {
 		Property property = createProperty(DataTypeDefXsd.INT, "1");
 		new PropertyValueMapper(property).setValue(new PropertyValue("18"));
 
@@ -134,6 +161,14 @@ public class TestPropertyValueOnlyJsonType {
 		assertEquals("5", deserializeAndSet(DataTypeDefXsd.INT, "5.0"));
 		assertEquals("1000", deserializeAndSet(DataTypeDefXsd.DECIMAL, "1E3"));
 		assertEquals("-0.0", deserializeAndSet(DataTypeDefXsd.DOUBLE, "-0.0"));
+		assertEquals("-0.0", deserializeAndSet(DataTypeDefXsd.DOUBLE, "-0"));
+		assertEquals("0", deserializeAndSet(DataTypeDefXsd.INT, "-0"));
+	}
+
+	@Test
+	public void setValueRejectsInfiniteDouble() {
+		assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.DOUBLE, "1e999999999"));
+		assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.FLOAT, "1e39"));
 	}
 
 	@Test
@@ -148,6 +183,14 @@ public class TestPropertyValueOnlyJsonType {
 	}
 
 	@Test
+	public void setValueRejectsNumberLongerThanWrittenNumbers() {
+		// Accepted numbers must come back as JSON numbers, which are limited to 1000 characters
+		assertEquals("1" + "0".repeat(999), deserializeAndSet(DataTypeDefXsd.INTEGER, "1e999"));
+		assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.INTEGER, "-1e999"));
+		assertThrows(IllegalArgumentException.class, () -> deserializeAndSet(DataTypeDefXsd.DECIMAL, "1e-999"));
+	}
+
+	@Test
 	public void storedXsdLexicalFormsAreWrittenAsJsonNumbers() {
 		assertEquals("5", serialize(DataTypeDefXsd.INT, "+5"));
 		assertEquals("7", serialize(DataTypeDefXsd.INT, "007"));
@@ -156,11 +199,30 @@ public class TestPropertyValueOnlyJsonType {
 
 	@Test
 	public void storedValueTooLongForJsonNumberIsWrittenAsStringQuickly() {
-		String digits = "9".repeat(1_000_000);
+		// "+" and the decimal point fail the plain JSON number syntax and would reach BigDecimal and double parsing
+		for (DataTypeDefXsd valueType : List.of(DataTypeDefXsd.INT, DataTypeDefXsd.DECIMAL, DataTypeDefXsd.DOUBLE)) {
+			for (String value : List.of("9".repeat(1_000_000), "+" + "9".repeat(1_000_000), "9".repeat(500_000) + "." + "9".repeat(500_000))) {
+				String json = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> serialize(valueType, value));
 
-		String json = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> serialize(DataTypeDefXsd.INT, digits));
+				assertEquals("\"" + value + "\"", json);
+			}
+		}
+	}
 
-		assertEquals("\"" + digits + "\"", json);
+	@Test
+	public void numberTypedValueFromJavaWithoutJsonNumberFormIsWrittenAsStringQuickly() {
+		String value = "+" + "9".repeat(1_000_000);
+
+		String json = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> mapper.writeValueAsString(new PropertyValue(value, PropertyValue.JsonType.NUMBER)));
+
+		assertEquals("\"" + value + "\"", json);
+		assertEquals("\"abc\"", mapper.writeValueAsString(new PropertyValue("abc", PropertyValue.JsonType.NUMBER)));
+	}
+
+	@Test
+	public void plainPropertyValueIsJsonString() {
+		assertEquals(PropertyValue.JsonType.STRING, new PropertyValue("5").getJsonType());
+		assertEquals(PropertyValue.JsonType.STRING, new PropertyValue("5", null).getJsonType());
 	}
 
 	@Test

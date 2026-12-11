@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.util.regex.Pattern;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.PropertyValueMapper;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.SerializationContext;
@@ -42,8 +43,6 @@ import tools.jackson.databind.SerializationContext;
  */
 public class PropertyValueSerializer extends ValueSerializer<PropertyValue> {
 
-	// Jackson's default StreamReadConstraints maxNumberLength: longer numbers cannot be read back by Jackson clients
-	private static final int MAX_NUMBER_LENGTH = 1000;
 	private static final Pattern JSON_NUMBER = Pattern.compile("-?(0|[1-9]\\d*)(\\.\\d+)?([eE][+-]?\\d+)?");
 
 	@Override
@@ -77,7 +76,7 @@ public class PropertyValueSerializer extends ValueSerializer<PropertyValue> {
 	 */
 	private static String toJsonNumber(String lexical) {
 		// Checked first: BigDecimal parsing is quadratic in the number of digits
-		if (lexical.length() > MAX_NUMBER_LENGTH)
+		if (lexical.length() > PropertyValueMapper.MAX_NUMBER_LENGTH)
 			return null;
 
 		if (JSON_NUMBER.matcher(lexical).matches())

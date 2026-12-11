@@ -95,6 +95,10 @@ public class SubmodelElementValueDeserializationUtil {
 			return arrayNode;
 		}
 
+		// Keeps the sign of -0 for xs:double and xs:float, as -0.0 below
+		if (token == JsonToken.VALUE_NUMBER_INT && p.getString().equals("-0"))
+			return nodeFactory.numberNode(-0.0d);
+
 		if (token == JsonToken.VALUE_NUMBER_FLOAT) {
 			BigDecimal number = p.getDecimalValue();
 

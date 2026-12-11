@@ -93,7 +93,7 @@ public class TestConnectedSubmodelService extends SubmodelServiceSuite {
 	}
 
 	@Test
-	public void setSubmodelElementCollectionValueWithPropertyValueWithoutJsonType() {
+	public void setSubmodelElementCollectionValueWithPlainPropertyValue() {
 		SubmodelService service = getSubmodelService(DummySubmodelFactory.createTechnicalDataSubmodel());
 		String idShortPath = SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_SUBMODEL_ELEMENT_COLLECTION_ID_SHORT;
 

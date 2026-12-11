@@ -27,6 +27,7 @@ package org.eclipse.digitaltwin.basyx.submodelservice.value.mapper;
 import java.math.BigDecimal;
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
@@ -49,8 +50,16 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 		NUMBER_TYPES.addAll(INTEGER_TYPES);
 	}
 
-	// Bounds the digits a short exponent form like 1e999999999 expands to
-	private static final int MAX_DIGITS = 1000;
+	/**
+	 * Longest number written as a JSON number. It is Jackson's default
+	 * StreamReadConstraints maxNumberLength, so Jackson clients can read it back.
+	 */
+	public static final int MAX_NUMBER_LENGTH = 1000;
+
+	// ASCII digits only; Java number parsers also accept other Unicode digits
+	private static final Pattern XSD_INTEGER = Pattern.compile("[+-]?[0-9]+");
+	private static final Pattern XSD_DECIMAL = Pattern.compile("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)");
+	private static final Pattern XSD_DOUBLE = Pattern.compile("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?");
 
 	private Property property;
 	
@@ -60,7 +69,17 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 
 	@Override
 	public PropertyValue getValue() {
-		return new PropertyValue(property.getValue(), getJsonType(property.getValueType()));
+		String value = property.getValue();
+		JsonType jsonType = getJsonType(property.getValueType());
+
+		// As in basyx-go-components: a stored value that the JSON type cannot represent, e.g. INF or "1.5" for xs:int, stays a string
+		if (jsonType == JsonType.NUMBER && !hasJsonNumberForm(value, property.getValueType()))
+			jsonType = JsonType.STRING;
+
+		if (jsonType == JsonType.BOOLEAN && !hasJsonBooleanForm(value))
+			jsonType = JsonType.STRING;
+
+		return new PropertyValue(value, jsonType);
 	}
 
 	@Override
@@ -68,9 +87,8 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 		JsonType expected = getJsonType(property.getValueType());
 		JsonType actual = propertyValue.getJsonType();
 
-		// As in basyx-go-components: numbers and booleans may also be sent as their lexical form in a JSON string.
-		// Only a value read from ValueOnly JSON carries a JSON type.
-		if (actual == null || actual == JsonType.STRING) {
+		// As in basyx-go-components: numbers and booleans may also be sent as their lexical form in a JSON string
+		if (actual == JsonType.STRING) {
 			property.setValue(propertyValue.getValue());
 			return;
 		}
@@ -88,21 +106,70 @@ public class PropertyValueMapper implements ValueMapper<PropertyValue> {
 		DataTypeDefXsd valueType = property.getValueType();
 
 		// The JSON number syntax is a valid xs:double and xs:float lexical form
-		if (valueType == DataTypeDefXsd.DOUBLE || valueType == DataTypeDefXsd.FLOAT)
+		if (valueType == DataTypeDefXsd.DOUBLE || valueType == DataTypeDefXsd.FLOAT) {
+			if (!isFinite(jsonNumber, valueType))
+				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' is out of range for valueType '%s'", property.getIdShort(), valueType));
+
 			return jsonNumber;
+		}
 
 		BigDecimal number = new BigDecimal(jsonNumber);
 
-		if (number.precision() - number.scale() > MAX_DIGITS || number.scale() > MAX_DIGITS)
-			throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' has more than %d digits", property.getIdShort(), MAX_DIGITS));
+		// Checked before toPlainString(), which would expand 1e999999999 to a billion digits
+		if (number.precision() - number.scale() > MAX_NUMBER_LENGTH || number.scale() > MAX_NUMBER_LENGTH)
+			throw tooLong();
+
+		String lexical;
+		if (valueType == DataTypeDefXsd.DECIMAL) {
+			lexical = number.toPlainString();
+		} else {
+			try {
+				lexical = number.toBigIntegerExact().toString();
+			} catch (ArithmeticException e) {
+				throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be an integer", property.getIdShort(), valueType));
+			}
+		}
+
+		// Longer values would be written back as a JSON string
+		if (lexical.length() > MAX_NUMBER_LENGTH)
+			throw tooLong();
+
+		return lexical;
+	}
+
+	private IllegalArgumentException tooLong() {
+		return new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' is longer than %d characters", property.getIdShort(), MAX_NUMBER_LENGTH));
+	}
+
+	/**
+	 * Whether a stored lexical value is written as a JSON number. Every such value
+	 * is accepted again as a JSON number by {@link #setValue(PropertyValue)}.
+	 */
+	private static boolean hasJsonNumberForm(String lexical, DataTypeDefXsd valueType) {
+		// Checked first: BigDecimal and double parsing are slow on very long input
+		if (lexical == null || lexical.length() > MAX_NUMBER_LENGTH)
+			return false;
+
+		String trimmed = lexical.trim();
+
+		if (valueType == DataTypeDefXsd.DOUBLE || valueType == DataTypeDefXsd.FLOAT)
+			return XSD_DOUBLE.matcher(trimmed).matches() && isFinite(trimmed, valueType);
 
 		if (valueType == DataTypeDefXsd.DECIMAL)
-			return number.toPlainString();
+			return XSD_DECIMAL.matcher(trimmed).matches();
 
+		return XSD_INTEGER.matcher(trimmed).matches();
+	}
+
+	private static boolean hasJsonBooleanForm(String lexical) {
+		return lexical != null && Set.of("true", "false", "1", "0").contains(lexical.trim());
+	}
+
+	private static boolean isFinite(String number, DataTypeDefXsd valueType) {
 		try {
-			return number.toBigIntegerExact().toString();
-		} catch (ArithmeticException e) {
-			throw new IllegalArgumentException(String.format("The ValueOnly value of Property '%s' with valueType '%s' must be an integer", property.getIdShort(), valueType));
+			return valueType == DataTypeDefXsd.FLOAT ? Float.isFinite(Float.parseFloat(number)) : Double.isFinite(Double.parseDouble(number));
+		} catch (NumberFormatException e) {
+			return false;
 		}
 	}
 

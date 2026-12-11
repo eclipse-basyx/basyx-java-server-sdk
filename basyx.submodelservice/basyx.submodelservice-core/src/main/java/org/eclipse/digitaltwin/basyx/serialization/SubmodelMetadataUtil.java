@@ -25,12 +25,7 @@
 
 package org.eclipse.digitaltwin.basyx.serialization;
 
-import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
-import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.SerializationException;
-import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonDeserializer;
-import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonSerializer;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
-import org.eclipse.digitaltwin.basyx.core.exceptions.FailedToDeepCopyException;
 
 public final class SubmodelMetadataUtil {
 
@@ -44,30 +39,10 @@ public final class SubmodelMetadataUtil {
      * @return A new submodel with the metadata of the given submodel.
      */
     public static Submodel extractMetadata(Submodel submodel) {
-        Submodel submodelDeepCopy = deepCopy(submodel);
+        Submodel submodelDeepCopy = DeepCopyUtil.deepCopy(submodel, Submodel.class, submodel.getId());
 
         submodelDeepCopy.setSubmodelElements(null);
 
         return submodelDeepCopy;
-    }
-
-    /**
-     * Deep copy a submodel.
-     * 
-     * @param submodel
-     * @return A deep copy of the submodel.
-     * 
-     * @throws FailedToDeepCopyException
-     * 
-     */
-    private static Submodel deepCopy(Submodel submodel) {
-        try {
-            String submodelAsJSON = new JsonSerializer().write(submodel);
-
-            return new JsonDeserializer().read(submodelAsJSON, Submodel.class);
-
-        } catch (DeserializationException | SerializationException e) {
-            throw new FailedToDeepCopyException(submodel.getId(), e);
-        }
     }
 }

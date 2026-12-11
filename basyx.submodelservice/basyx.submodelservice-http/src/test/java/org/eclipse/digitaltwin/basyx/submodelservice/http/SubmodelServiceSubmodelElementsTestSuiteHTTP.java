@@ -145,6 +145,17 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 	}
 
 	@Test
+	public void getPropertyValueInconsistentWithValueTypeCanBeWrittenBack() throws IOException, ParseException {
+		String idShort = SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT;
+		assertEquals(HttpStatus.NO_CONTENT.value(), writeSubmodelElementValue(idShort, wrapStringValue("1.5")).getCode());
+
+		// Not an xs:integer value, so it is written as a JSON string, which is accepted again
+		String value = BaSyxHttpTestUtils.getResponseAsString(requestSubmodelElementValue(idShort));
+		BaSyxHttpTestUtils.assertSameJSONContent(wrapStringValue("1.5"), value);
+		assertEquals(HttpStatus.NO_CONTENT.value(), writeSubmodelElementValue(idShort, value).getCode());
+	}
+
+	@Test
 	public void setPropertyValueWithJsonBooleanForNumericValueType() throws IOException {
 		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, "true");
 		assertEquals(HttpStatus.BAD_REQUEST.value(), writeResponse.getCode());
