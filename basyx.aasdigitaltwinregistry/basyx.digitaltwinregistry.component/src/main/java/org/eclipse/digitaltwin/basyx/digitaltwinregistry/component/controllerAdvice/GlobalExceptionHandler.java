@@ -26,6 +26,7 @@
 package org.eclipse.digitaltwin.basyx.digitaltwinregistry.component.controllerAdvice;
 
 import java.time.OffsetDateTime;
+import jakarta.validation.ConstraintViolationException;
 
 import org.eclipse.digitaltwin.basyx.aasregistry.model.Message;
 import org.eclipse.digitaltwin.basyx.aasregistry.model.Result;
@@ -45,7 +46,6 @@ import org.eclipse.digitaltwin.basyx.core.exceptions.NullSubjectException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.OperationDelegationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;

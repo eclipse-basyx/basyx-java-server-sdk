@@ -25,12 +25,12 @@
 package org.eclipse.digitaltwin.basyx.submodelregistry.service.errors;
 
 import java.time.OffsetDateTime;
+import jakarta.validation.ConstraintViolationException;
 
 import org.eclipse.digitaltwin.basyx.core.exceptions.InsufficientPermissionException;
 import org.eclipse.digitaltwin.basyx.submodelregistry.model.Message;
 import org.eclipse.digitaltwin.basyx.submodelregistry.model.Message.MessageTypeEnum;
 import org.eclipse.digitaltwin.basyx.submodelregistry.model.Result;
-import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.ObjectError;
