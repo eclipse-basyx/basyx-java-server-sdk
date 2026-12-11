@@ -232,6 +232,16 @@ public abstract class SubmodelRepositorySubmodelHTTPTestSuite {
 	}
 	
 	@Test
+	public void paginationWithNegativeLimit() throws IOException {
+		CloseableHttpResponse submodelsResponse = BaSyxHttpTestUtils.executeGetOnURL(getURL() + "?limit=-1");
+		assertEquals(HttpStatus.BAD_REQUEST.value(), submodelsResponse.getCode());
+
+		String submodelElementsURL = BaSyxSubmodelHttpTestUtils.getSpecificSubmodelAccessPath(getURL(), DummySubmodelFactory.SUBMODEL_TECHNICAL_DATA_ID) + "/submodel-elements?limit=-1";
+		CloseableHttpResponse submodelElementsResponse = BaSyxHttpTestUtils.executeGetOnURL(submodelElementsURL);
+		assertEquals(HttpStatus.BAD_REQUEST.value(), submodelElementsResponse.getCode());
+	}
+
+	@Test
 	public void updateNonFileSME() throws FileNotFoundException, IOException, ParseException {
 		String element = getJSONValueAsString("PropertySubmodelElementUpdate.json");
 		

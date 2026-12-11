@@ -26,6 +26,7 @@
 
 package org.eclipse.digitaltwin.basyx.http;
 
+import jakarta.validation.ConstraintViolationException;
 import tools.jackson.databind.exc.InvalidFormatException;
 import org.apache.commons.lang3.SerializationException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
@@ -132,6 +133,11 @@ public class BaSyxExceptionHandler {
 	@ExceptionHandler(OperationDelegationException.class)
 	public ResponseEntity<Object> handleNullSubjectException(OperationDelegationException exception) {
 		return buildResponse(exception.getMessage(), HttpStatus.FAILED_DEPENDENCY, exception);
+	}
+
+	@ExceptionHandler(ConstraintViolationException.class)
+	public ResponseEntity<Object> handleConstraintViolationException(ConstraintViolationException exception) {
+		return buildResponse(exception.getMessage(), HttpStatus.BAD_REQUEST, exception);
 	}
 
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)

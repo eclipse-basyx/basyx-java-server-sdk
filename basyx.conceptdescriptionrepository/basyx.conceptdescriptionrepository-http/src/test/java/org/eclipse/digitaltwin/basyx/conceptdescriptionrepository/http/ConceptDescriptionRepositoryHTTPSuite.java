@@ -218,6 +218,13 @@ public abstract class ConceptDescriptionRepositoryHTTPSuite {
 	}
 
 	@Test
+	public void paginatedResultWithNegativeLimit() throws IOException {
+		CloseableHttpResponse response = BaSyxHttpTestUtils.executeGetOnURL(getURL() + "?limit=-1");
+
+		assertEquals(HttpStatus.BAD_REQUEST.value(), response.getCode());
+	}
+
+	@Test
 	public void deleteNonExistingConceptDescription() throws IOException {
 		CloseableHttpResponse deletionResponse = deleteConceptDescriptionById("nonExisting");
 

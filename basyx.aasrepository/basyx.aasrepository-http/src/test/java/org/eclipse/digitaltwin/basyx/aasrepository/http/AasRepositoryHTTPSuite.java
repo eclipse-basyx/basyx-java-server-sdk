@@ -387,6 +387,15 @@ public abstract class AasRepositoryHTTPSuite {
 	}
 
 	@Test
+	public void paginationWithNegativeLimit() throws IOException {
+		CloseableHttpResponse shellsResponse = BaSyxHttpTestUtils.executeGetOnURL(getURL() + "?limit=-1");
+		assertEquals(HttpStatus.BAD_REQUEST.value(), shellsResponse.getCode());
+
+		CloseableHttpResponse submodelRefsResponse = BaSyxHttpTestUtils.executeGetOnURL(getSpecificAasSubmodelRefAccessURL(dummyAasId) + "?limit=-1");
+		assertEquals(HttpStatus.BAD_REQUEST.value(), submodelRefsResponse.getCode());
+	}
+
+	@Test
 	public void uploadThumbnailToShell() throws IOException {
 		createDummyAasOnServer(getAas1JSONString());
 		CloseableHttpResponse getThumbnailResponse = uploadThumbnail(dummyAasId);
