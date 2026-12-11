@@ -25,6 +25,7 @@
 package org.eclipse.digitaltwin.basyx.submodelregistry.service.errors;
 
 import java.time.OffsetDateTime;
+import jakarta.validation.ConstraintViolationException;
 
 import org.eclipse.digitaltwin.basyx.core.exceptions.InsufficientPermissionException;
 import org.eclipse.digitaltwin.basyx.submodelregistry.model.Message;
@@ -50,6 +51,11 @@ public class BasyxControllerAdvice {
 			result.addMessagesItem(new Message().code(reason).messageType(MessageTypeEnum.EXCEPTION).text(error.toString()).timestamp(timestamp));
 		}
 		return new ResponseEntity<>(result, HttpStatus.BAD_REQUEST);
+	}
+
+	@ExceptionHandler(ConstraintViolationException.class)
+	public ResponseEntity<Result> handleConstraintViolationException(ConstraintViolationException ex) {
+		return newResultEntity(ex, HttpStatus.BAD_REQUEST);
 	}
 
 	@ExceptionHandler(ResponseStatusException.class)

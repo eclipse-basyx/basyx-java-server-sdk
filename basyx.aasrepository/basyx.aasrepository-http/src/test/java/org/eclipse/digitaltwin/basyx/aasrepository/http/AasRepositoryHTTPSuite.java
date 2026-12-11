@@ -55,6 +55,8 @@ import org.eclipse.digitaltwin.basyx.http.serialization.BaSyxHttpTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.ResourceUtils;
@@ -384,6 +386,16 @@ public abstract class AasRepositoryHTTPSuite {
 
 		String response = BaSyxHttpTestUtils.getResponseAsString(httpResponse);
 		BaSyxHttpTestUtils.assertSameJSONContent(getPaginatedAas1JSONString(), getJSONWithoutCursorInfo(response));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { -1, 0 })
+	public void paginationWithInvalidLimit(int limit) throws IOException {
+		CloseableHttpResponse shellsResponse = BaSyxHttpTestUtils.executeGetOnURL(getURL() + "?limit=" + limit);
+		assertEquals(HttpStatus.BAD_REQUEST.value(), shellsResponse.getCode());
+
+		CloseableHttpResponse submodelRefsResponse = BaSyxHttpTestUtils.executeGetOnURL(getSpecificAasSubmodelRefAccessURL(dummyAasId) + "?limit=" + limit);
+		assertEquals(HttpStatus.BAD_REQUEST.value(), submodelRefsResponse.getCode());
 	}
 
 	@Test

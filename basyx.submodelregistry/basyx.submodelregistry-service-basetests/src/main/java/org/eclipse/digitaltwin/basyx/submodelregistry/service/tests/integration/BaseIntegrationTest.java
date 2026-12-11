@@ -25,6 +25,7 @@
 package org.eclipse.digitaltwin.basyx.submodelregistry.service.tests.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -231,6 +232,9 @@ public abstract class BaseIntegrationTest {
 		assertThrowsApiException(() -> api.postSubmodelDescriptor(null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.putSubmodelDescriptorById(null, null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.putSubmodelDescriptorById("sm", null), BAD_REQUEST);
+		for (int limit : new int[] { -1, 0 }) {
+			assertThatThrownBy(() -> api.getAllSubmodelDescriptors(limit, null)).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.getCode()).isEqualTo(BAD_REQUEST));
+		}
 		SubmodelDescriptor descriptor = new SubmodelDescriptor();
 		descriptor.setIdShort("shortId");
 		assertThrowsApiException(() -> api.postSubmodelDescriptor(descriptor), BAD_REQUEST);

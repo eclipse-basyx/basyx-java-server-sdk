@@ -42,6 +42,8 @@ import org.eclipse.digitaltwin.basyx.http.serialization.BaSyxHttpTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 import tools.jackson.core.JacksonException;
@@ -215,6 +217,14 @@ public abstract class ConceptDescriptionRepositoryHTTPSuite {
 		String expectedDescriptionJSON = getConceptDescriptionsWithDataSpecRefWithPagination();
 
 		BaSyxHttpTestUtils.assertSameJSONContent(expectedDescriptionJSON, getJSONWithoutCursorInfo(actualConceptDescriptionsJSON));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { -1, 0 })
+	public void paginationWithInvalidLimit(int limit) throws IOException {
+		CloseableHttpResponse response = BaSyxHttpTestUtils.executeGetOnURL(getURL() + "?limit=" + limit);
+
+		assertEquals(HttpStatus.BAD_REQUEST.value(), response.getCode());
 	}
 
 	@Test

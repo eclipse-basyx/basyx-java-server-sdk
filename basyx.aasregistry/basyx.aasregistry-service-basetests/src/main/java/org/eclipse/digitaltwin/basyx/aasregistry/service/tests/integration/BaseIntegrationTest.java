@@ -25,6 +25,7 @@
 package org.eclipse.digitaltwin.basyx.aasregistry.service.tests.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -292,6 +293,9 @@ public abstract class BaseIntegrationTest {
 		assertThrowsApiException(() -> api.deleteSubmodelDescriptorByIdThroughSuperpathWithHttpInfo(null, null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.deleteAssetAdministrationShellDescriptorById(null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.getAllSubmodelDescriptorsThroughSuperpath(null, null, null), BAD_REQUEST);
+		for (int limit : new int[] { -1, 0 }) {
+			assertThatThrownBy(() -> api.getAllAssetAdministrationShellDescriptors(limit, null, null, null)).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.getCode()).isEqualTo(BAD_REQUEST));
+		}
 		assertThrowsApiException(() -> api.getAssetAdministrationShellDescriptorById(null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.putAssetAdministrationShellDescriptorById(null, null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.postAssetAdministrationShellDescriptor(null), BAD_REQUEST);
