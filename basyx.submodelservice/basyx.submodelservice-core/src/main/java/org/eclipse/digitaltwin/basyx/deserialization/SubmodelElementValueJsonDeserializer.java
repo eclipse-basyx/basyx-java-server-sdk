@@ -28,6 +28,7 @@ package org.eclipse.digitaltwin.basyx.deserialization;
 
 
 import org.eclipse.digitaltwin.basyx.deserialization.factory.SubmodelElementValueDeserializationFactory;
+import org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 
 import tools.jackson.core.JsonParser;
@@ -47,7 +48,7 @@ public class SubmodelElementValueJsonDeserializer extends ValueDeserializer<Subm
 
 	@Override
 	public SubmodelElementValue deserialize(JsonParser p, DeserializationContext ctxt) {
-		JsonNode node = ctxt.readTree(p);
+		JsonNode node = SubmodelElementValueDeserializationUtil.readTreeWithExactNumbers(p, ctxt);
 
 		return submodelElementValueDeserializationFactory.create(ctxt, node);
 	}

@@ -79,7 +79,7 @@ public class SubmodelElementValueDeserializationFactory {
 		} else if (isTypeOfFileBlobValue(node)) {
 			return ctxt.readTreeAsValue(node, FileBlobValue.class);
 		} else if (isTypeOfPropertyValue(node)) {
-			return new PropertyValue(node.isNumber() ? node.decimalValue().toPlainString() : node.asString(), node.getNodeType());
+			return createPropertyValue(node);
 		} else if (isTypeOfEntityValue(node)) {
 			return ctxt.readTreeAsValue(node, EntityValue.class);
 		} else if (isTypeOfReferenceElementValue(node)) {
@@ -97,5 +97,16 @@ public class SubmodelElementValueDeserializationFactory {
 		}
 
 		throw new SubmodelElementValueDeserializationException();
+	}
+
+	private static PropertyValue createPropertyValue(JsonNode node) {
+		if (node.isNumber())
+			// toString, not toPlainString: 1e999999999 would expand to a billion digits
+			return new PropertyValue(node.isDouble() ? node.asString() : node.decimalValue().toString(), PropertyValue.JsonType.NUMBER);
+
+		if (node.isBoolean())
+			return new PropertyValue(node.asString(), PropertyValue.JsonType.BOOLEAN);
+
+		return new PropertyValue(node.asString(), PropertyValue.JsonType.STRING);
 	}
 }

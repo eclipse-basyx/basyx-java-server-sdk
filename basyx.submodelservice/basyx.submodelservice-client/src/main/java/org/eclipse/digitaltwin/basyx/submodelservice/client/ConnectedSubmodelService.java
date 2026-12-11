@@ -48,15 +48,8 @@ import org.eclipse.digitaltwin.basyx.http.Base64UrlEncoder;
 import org.eclipse.digitaltwin.basyx.submodelservice.SubmodelService;
 import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelServiceApi;
 import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelServiceApiFactory;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.factory.SubmodelElementValueMapperFactory;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.ValueMapper;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -112,37 +105,11 @@ public class ConnectedSubmodelService implements SubmodelService {
 
 	@Override
 	public void setSubmodelElementValue(String idShortPath, SubmodelElementValue value) throws ElementDoesNotExistException {
-		if (containsPropertyValueWithoutJsonType(value)) {
-			// ValueOnly needs the JSON type of each Property's valueType, which only the element knows
-			ValueMapper<SubmodelElementValue> valueMapper = submodelElementValueMapperFactory.create(getSubmodelElement(idShortPath));
-			valueMapper.setValue(value);
-			value = valueMapper.getValue();
-		}
-
 		try {
 			serviceApi.patchSubmodelElementByPathValueOnly(idShortPath, value, 0, "", "");
 		} catch (ApiException e) {
 			throw mapExceptionSubmodelElementAccess(idShortPath, e);
 		}
-	}
-
-	private static boolean containsPropertyValueWithoutJsonType(SubmodelElementValue value) {
-		if (value instanceof PropertyValue propertyValue)
-			return propertyValue.getJsonType() == null;
-		if (value instanceof SubmodelElementCollectionValue collectionValue)
-			return collectionValue.getValue().values().stream().anyMatch(ConnectedSubmodelService::containsPropertyValueWithoutJsonType);
-		if (value instanceof SubmodelElementListValue listValue)
-			return listValue.getSubmodelElementValues().stream().anyMatch(ConnectedSubmodelService::containsPropertyValueWithoutJsonType);
-		if (value instanceof EntityValue entityValue)
-			return containsPropertyValueWithoutJsonType(entityValue.getStatements());
-		if (value instanceof AnnotatedRelationshipElementValue annotatedValue)
-			return containsPropertyValueWithoutJsonType(annotatedValue.getAnnotation());
-
-		return false;
-	}
-
-	private static boolean containsPropertyValueWithoutJsonType(List<ValueOnly> valueOnlies) {
-		return valueOnlies != null && valueOnlies.stream().anyMatch(valueOnly -> containsPropertyValueWithoutJsonType(valueOnly.getSubmodelElementValue()));
 	}
 
 	@Override

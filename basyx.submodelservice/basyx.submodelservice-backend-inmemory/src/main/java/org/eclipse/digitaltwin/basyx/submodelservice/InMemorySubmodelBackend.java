@@ -25,10 +25,15 @@
 
 package org.eclipse.digitaltwin.basyx.submodelservice;
 
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.SerializationException;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonDeserializer;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonSerializer;
 import org.eclipse.digitaltwin.aas4j.v3.model.*;
 import org.eclipse.digitaltwin.basyx.common.backend.inmemory.core.InMemoryCrudRepository;
 import org.eclipse.digitaltwin.basyx.core.exceptions.CollidingIdentifierException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.ElementDoesNotExistException;
+import org.eclipse.digitaltwin.basyx.core.exceptions.FailedToDeepCopyException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.SubmodelElementNotADataElementException;
 import org.eclipse.digitaltwin.basyx.core.pagination.CursorResult;
 import org.eclipse.digitaltwin.basyx.core.pagination.PaginationInfo;
@@ -103,7 +108,19 @@ public class InMemorySubmodelBackend extends InMemoryCrudRepository<Submodel> im
     @SuppressWarnings("unchecked")
     @Override
     public synchronized void setSubmodelElementValue(String submodelId, String idShort, SubmodelElementValue value) throws ElementDoesNotExistException {
-        SubmodelElementValueMapperFactory.create(getSubmodelElement(submodelId, idShort)).setValue(value);
+        SubmodelElement submodelElement = getSubmodelElement(submodelId, idShort);
+
+        // Apply to a copy first, so that a value rejected part-way leaves the stored element unchanged
+        SubmodelElementValueMapperFactory.create(deepCopy(submodelElement)).setValue(value);
+        SubmodelElementValueMapperFactory.create(submodelElement).setValue(value);
+    }
+
+    private static SubmodelElement deepCopy(SubmodelElement submodelElement) {
+        try {
+            return new JsonDeserializer().read(new JsonSerializer().write(submodelElement), SubmodelElement.class);
+        } catch (SerializationException | DeserializationException e) {
+            throw new FailedToDeepCopyException(submodelElement.getIdShort(), e);
+        }
     }
 
     @Override

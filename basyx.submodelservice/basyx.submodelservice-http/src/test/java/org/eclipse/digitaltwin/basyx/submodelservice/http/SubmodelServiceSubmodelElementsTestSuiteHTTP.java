@@ -136,12 +136,12 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 
 	@Test
 	public void setPropertyValueWithJsonStringForNumericValueType() throws IOException, ParseException {
-		// IDTA-01001, ValueOnly data type to value mapping: a JSON string is not a valid xs:integer value
+		// As in basyx-go-components, a numeric valueType also accepts its lexical form as a JSON string
 		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT, wrapStringValue("2567"));
-		assertEquals(HttpStatus.BAD_REQUEST.value(), writeResponse.getCode());
+		assertEquals(HttpStatus.NO_CONTENT.value(), writeResponse.getCode());
 
 		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_ID_SHORT);
-		BaSyxHttpTestUtils.assertSameJSONContent(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_PROPERTY_VALUE, BaSyxHttpTestUtils.getResponseAsString(response));
+		BaSyxHttpTestUtils.assertSameJSONContent("2567", BaSyxHttpTestUtils.getResponseAsString(response));
 	}
 
 	@Test

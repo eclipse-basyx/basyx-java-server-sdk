@@ -27,12 +27,12 @@
 package org.eclipse.digitaltwin.basyx.serialization;
 
 import java.math.BigDecimal;
+import java.util.regex.Pattern;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.SerializationContext;
-import tools.jackson.databind.node.JsonNodeType;
 
 /**
  * Serializes a {@link PropertyValue} as described in DotAAS Part 2
@@ -42,12 +42,16 @@ import tools.jackson.databind.node.JsonNodeType;
  */
 public class PropertyValueSerializer extends ValueSerializer<PropertyValue> {
 
+	// Jackson's default StreamReadConstraints maxNumberLength: longer numbers cannot be read back by Jackson clients
+	private static final int MAX_NUMBER_LENGTH = 1000;
+	private static final Pattern JSON_NUMBER = Pattern.compile("-?(0|[1-9]\\d*)(\\.\\d+)?([eE][+-]?\\d+)?");
+
 	@Override
 	public void serialize(PropertyValue value, JsonGenerator gen, SerializationContext serializers) {
 		String lexical = value.getValue();
 
-		if (lexical != null && value.getJsonType() == JsonNodeType.NUMBER) {
-			BigDecimal number = parseNumber(lexical);
+		if (lexical != null && value.getJsonType() == PropertyValue.JsonType.NUMBER) {
+			String number = toJsonNumber(lexical.trim());
 
 			if (number != null) {
 				gen.writeNumber(number);
@@ -55,7 +59,7 @@ public class PropertyValueSerializer extends ValueSerializer<PropertyValue> {
 			}
 		}
 
-		if (lexical != null && value.getJsonType() == JsonNodeType.BOOLEAN) {
+		if (lexical != null && value.getJsonType() == PropertyValue.JsonType.BOOLEAN) {
 			Boolean bool = parseBoolean(lexical);
 
 			if (bool != null) {
@@ -68,9 +72,20 @@ public class PropertyValueSerializer extends ValueSerializer<PropertyValue> {
 		gen.writeString(lexical);
 	}
 
-	private static BigDecimal parseNumber(String lexical) {
+	/**
+	 * @return the value in JSON number syntax, or null if it has none
+	 */
+	private static String toJsonNumber(String lexical) {
+		// Checked first: BigDecimal parsing is quadratic in the number of digits
+		if (lexical.length() > MAX_NUMBER_LENGTH)
+			return null;
+
+		if (JSON_NUMBER.matcher(lexical).matches())
+			return lexical;
+
+		// XSD lexical forms that JSON does not allow, e.g. "+5", "007", ".5"
 		try {
-			return new BigDecimal(lexical.trim());
+			return new BigDecimal(lexical).toString();
 		} catch (NumberFormatException e) {
 			return null;
 		}
