@@ -292,6 +292,7 @@ public abstract class BaseIntegrationTest {
 		assertThrowsApiException(() -> api.deleteSubmodelDescriptorByIdThroughSuperpathWithHttpInfo(null, null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.deleteAssetAdministrationShellDescriptorById(null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.getAllSubmodelDescriptorsThroughSuperpath(null, null, null), BAD_REQUEST);
+		assertThrowsApiException(() -> api.getAllAssetAdministrationShellDescriptors(-1, null, null, null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.getAssetAdministrationShellDescriptorById(null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.putAssetAdministrationShellDescriptorById(null, null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.postAssetAdministrationShellDescriptor(null), BAD_REQUEST);

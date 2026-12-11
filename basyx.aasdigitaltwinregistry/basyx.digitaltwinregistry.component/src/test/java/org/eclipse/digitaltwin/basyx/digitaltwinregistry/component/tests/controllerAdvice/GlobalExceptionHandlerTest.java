@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.digitaltwin.basyx.digitaltwinregistry.component.controllerAdvice.GlobalExceptionHandler;
 import org.eclipse.digitaltwin.basyx.aasregistry.model.Message;
@@ -51,6 +52,7 @@ import org.eclipse.digitaltwin.basyx.core.exceptions.MissingIdentifierException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.NotInvokableException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.NullSubjectException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.OperationDelegationException;
+import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -87,6 +89,14 @@ public class GlobalExceptionHandlerTest {
 		assertNotNull(response.getBody().getMessages());
 		assertEquals(2, response.getBody().getMessages().size());
 		log.info("Unit test conducted successfully");
+	}
+
+	@Test
+	public void testHandleConstraintViolationException() {
+		ConstraintViolationException ex = new ConstraintViolationException("getAllAssetAdministrationShellDescriptors.limit: must be greater than or equal to 1", Set.of());
+		ResponseEntity<Result> response = exceptionHandler.handleConstraintViolationException(ex);
+		assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+		assertResultHasExceptionMessage(response.getBody(), "getAllAssetAdministrationShellDescriptors.limit: must be greater than or equal to 1");
 	}
 
 	@Test

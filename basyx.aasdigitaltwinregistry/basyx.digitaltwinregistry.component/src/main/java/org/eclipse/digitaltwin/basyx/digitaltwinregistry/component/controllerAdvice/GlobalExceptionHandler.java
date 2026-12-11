@@ -45,6 +45,7 @@ import org.eclipse.digitaltwin.basyx.core.exceptions.NullSubjectException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.OperationDelegationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -68,6 +69,11 @@ public class GlobalExceptionHandler {
 			result.addMessagesItem(new Message().code(reason).messageType(MessageTypeEnum.EXCEPTION).text(error.toString()).timestamp(timestamp));
 		}
 		return new ResponseEntity<>(result, HttpStatus.BAD_REQUEST);
+	}
+
+	@ExceptionHandler(ConstraintViolationException.class)
+	public ResponseEntity<Result> handleConstraintViolationException(ConstraintViolationException ex) {
+		return newResultEntity(ex, HttpStatus.BAD_REQUEST);
 	}
 
 	@ExceptionHandler(ResponseStatusException.class)

@@ -29,6 +29,7 @@ import org.eclipse.digitaltwin.basyx.aasregistry.model.Message;
 import org.eclipse.digitaltwin.basyx.aasregistry.model.Message.MessageTypeEnum;
 import org.eclipse.digitaltwin.basyx.aasregistry.model.Result;
 import org.eclipse.digitaltwin.basyx.core.exceptions.InsufficientPermissionException;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.ObjectError;
@@ -50,6 +51,11 @@ public class BasyxControllerAdvice {
 			result.addMessagesItem(new Message().code(reason).messageType(MessageTypeEnum.EXCEPTION).text(error.toString()).timestamp(timestamp));
 		}
 		return new ResponseEntity<>(result, HttpStatus.BAD_REQUEST);
+	}
+
+	@ExceptionHandler(ConstraintViolationException.class)
+	public ResponseEntity<Result> handleConstraintViolationException(ConstraintViolationException ex) {
+		return newResultEntity(ex, HttpStatus.BAD_REQUEST);
 	}
 
 	@ExceptionHandler(ResponseStatusException.class)

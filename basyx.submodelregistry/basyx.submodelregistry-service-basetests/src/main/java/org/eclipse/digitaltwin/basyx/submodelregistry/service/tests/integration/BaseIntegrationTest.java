@@ -231,6 +231,7 @@ public abstract class BaseIntegrationTest {
 		assertThrowsApiException(() -> api.postSubmodelDescriptor(null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.putSubmodelDescriptorById(null, null), BAD_REQUEST);
 		assertThrowsApiException(() -> api.putSubmodelDescriptorById("sm", null), BAD_REQUEST);
+		assertThrowsApiException(() -> api.getAllSubmodelDescriptors(-1, null), BAD_REQUEST);
 		SubmodelDescriptor descriptor = new SubmodelDescriptor();
 		descriptor.setIdShort("shortId");
 		assertThrowsApiException(() -> api.postSubmodelDescriptor(descriptor), BAD_REQUEST);
