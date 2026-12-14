@@ -25,6 +25,7 @@
 package org.eclipse.digitaltwin.basyx.aasrepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -36,8 +37,12 @@ import java.util.List;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetInformation;
+import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
+import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetAdministrationShell;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId;
 import org.eclipse.digitaltwin.basyx.aasservice.AasService;
 import org.eclipse.digitaltwin.basyx.aasservice.AasServiceSuite;
@@ -320,6 +325,26 @@ public abstract class AasRepositorySuite extends AasServiceSuite {
 		retrieved.addAll(result.getResult());
 
 		assertEquals(expected, retrieved);
+	}
+
+	@Test
+	public void advancesSubmodelReferencePaginationUsingTheReturnedCursor() {
+		var first = new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE)
+				.keys(new DefaultKey.Builder().type(KeyTypes.SUBMODEL).value("urn:submodel:first").build()).build();
+		var second = new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE)
+				.keys(new DefaultKey.Builder().type(KeyTypes.SUBMODEL).value("urn:submodel:second").build()).build();
+		var shell = new DefaultAssetAdministrationShell.Builder().id("paginated-references").submodels(List.of(first, second)).build();
+		AasRepository repo = getAasRepository(List.of(shell));
+
+		var firstPage = repo.getSubmodelReferences(shell.getId(), new PaginationInfo(1, null));
+		assertEquals(List.of(first), firstPage.getResult());
+
+		var secondPage = repo.getSubmodelReferences(shell.getId(), new PaginationInfo(1, firstPage.getCursor()));
+		assertEquals(List.of(second), secondPage.getResult());
+
+		var lastPage = repo.getSubmodelReferences(shell.getId(), new PaginationInfo(1, secondPage.getCursor()));
+		assertEquals(List.of(), lastPage.getResult());
+		assertNull(lastPage.getCursor());
 	}
 
 	@Override
