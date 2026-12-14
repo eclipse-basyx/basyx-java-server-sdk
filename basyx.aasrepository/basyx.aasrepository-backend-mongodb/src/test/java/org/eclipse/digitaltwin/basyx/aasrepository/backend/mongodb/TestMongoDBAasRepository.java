@@ -25,12 +25,19 @@
 
 package org.eclipse.digitaltwin.basyx.aasrepository.backend.mongodb;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.io.IOException;
+import java.util.List;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetInformation;
+import org.eclipse.digitaltwin.aas4j.v3.model.AssetKind;
 import org.eclipse.digitaltwin.aas4j.v3.model.Resource;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetAdministrationShell;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetInformation;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultResource;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId;
 import org.eclipse.digitaltwin.basyx.aasrepository.AasRepository;
 import org.eclipse.digitaltwin.basyx.aasrepository.AasRepositoryFactory;
 import org.eclipse.digitaltwin.basyx.aasrepository.AasRepositorySuite;
@@ -39,7 +46,9 @@ import org.eclipse.digitaltwin.basyx.aasservice.DummyAssetAdministrationShellFac
 import org.eclipse.digitaltwin.basyx.common.mongocore.MongoDBUtilities;
 import org.eclipse.digitaltwin.basyx.core.filerepository.FileMetadata;
 import org.eclipse.digitaltwin.basyx.core.filerepository.FileRepository;
+import org.eclipse.digitaltwin.basyx.core.pagination.PaginationInfo;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -72,6 +81,25 @@ public class TestMongoDBAasRepository extends AasRepositorySuite {
 	@BeforeEach
 	public void cleanup() {
 		MongoDBUtilities.clearCollection(mongoTemplate, DummyAasRepositoryConfig.TEST_COLLECTION_NAME);
+	}
+
+
+	@Test
+	public void matchesSpecificAssetIdNameAndValueInTheSameEntry() {
+		var serial = new DefaultSpecificAssetId.Builder().name("serialNumber").value("SN-001").build();
+		var plant = new DefaultSpecificAssetId.Builder().name("plantCode").value("PL-001").build();
+		var otherSerial = new DefaultSpecificAssetId.Builder().name("serialNumber").value("SN-999").build();
+		var otherPlant = new DefaultSpecificAssetId.Builder().name("plantCode").value("SN-001").build();
+		var match = new DefaultAssetAdministrationShell.Builder().id("match")
+				.assetInformation(new DefaultAssetInformation.Builder().assetKind(AssetKind.INSTANCE).specificAssetIds(List.of(serial, plant)).build()).build();
+		var splitMatch = new DefaultAssetAdministrationShell.Builder().id("split")
+				.assetInformation(new DefaultAssetInformation.Builder().assetKind(AssetKind.INSTANCE).specificAssetIds(List.of(otherSerial, otherPlant)).build()).build();
+		AasRepository repo = getAasRepository(List.of(match, splitMatch));
+
+		var firstPage = repo.getAllAas(List.of(serial), null, new PaginationInfo(1, null));
+		assertEquals(List.of(match), firstPage.getResult());
+		assertEquals(List.of(), repo.getAllAas(List.of(serial), null, new PaginationInfo(1, firstPage.getCursor())).getResult());
+		assertEquals(List.of(match), repo.getAllAas(List.of(serial, plant), null, PaginationInfo.NO_LIMIT).getResult());
 	}
 
 	@Override
