@@ -25,11 +25,20 @@
 
 package org.eclipse.digitaltwin.basyx.aasrepository.backend.mongodb;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
 import java.io.IOException;
+import java.util.List;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetInformation;
+import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
+import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Resource;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetAdministrationShell;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultResource;
 import org.eclipse.digitaltwin.basyx.aasrepository.AasRepository;
 import org.eclipse.digitaltwin.basyx.aasrepository.AasRepositoryFactory;
@@ -39,7 +48,9 @@ import org.eclipse.digitaltwin.basyx.aasservice.DummyAssetAdministrationShellFac
 import org.eclipse.digitaltwin.basyx.common.mongocore.MongoDBUtilities;
 import org.eclipse.digitaltwin.basyx.core.filerepository.FileMetadata;
 import org.eclipse.digitaltwin.basyx.core.filerepository.FileRepository;
+import org.eclipse.digitaltwin.basyx.core.pagination.PaginationInfo;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -72,6 +83,27 @@ public class TestMongoDBAasRepository extends AasRepositorySuite {
 	@BeforeEach
 	public void cleanup() {
 		MongoDBUtilities.clearCollection(mongoTemplate, DummyAasRepositoryConfig.TEST_COLLECTION_NAME);
+	}
+
+
+	@Test
+	public void advancesSubmodelReferencePaginationUsingTheReturnedCursor() {
+		var first = new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE)
+				.keys(new DefaultKey.Builder().type(KeyTypes.SUBMODEL).value("urn:submodel:first").build()).build();
+		var second = new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE)
+				.keys(new DefaultKey.Builder().type(KeyTypes.SUBMODEL).value("urn:submodel:second").build()).build();
+		var shell = new DefaultAssetAdministrationShell.Builder().id("paginated-references").submodels(List.of(first, second)).build();
+		AasRepository repo = getAasRepository(List.of(shell));
+
+		var firstPage = repo.getSubmodelReferences(shell.getId(), new PaginationInfo(1, null));
+		assertEquals(List.of(first), firstPage.getResult());
+
+		var secondPage = repo.getSubmodelReferences(shell.getId(), new PaginationInfo(1, firstPage.getCursor()));
+		assertEquals(List.of(second), secondPage.getResult());
+
+		var lastPage = repo.getSubmodelReferences(shell.getId(), new PaginationInfo(1, secondPage.getCursor()));
+		assertEquals(List.of(), lastPage.getResult());
+		assertNull(lastPage.getCursor());
 	}
 
 	@Override

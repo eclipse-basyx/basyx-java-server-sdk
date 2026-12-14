@@ -58,7 +58,6 @@ public class MongoDBAasOperations implements AasOperations {
 
     private static final String KEY_SMREF = "submodels";
     private static final String KEY_ASSETINFORMATION = "assetInformation";
-    private static final String KEY_SMREF_KEY_VALUE = KEY_SMREF + ".keys.value";
 
     private final MongoOperations mongoOperations;
     private final String collectionName;
@@ -112,9 +111,16 @@ public class MongoDBAasOperations implements AasOperations {
         ops.add(Aggregation.match(Criteria.where("_id").is(aasId)));
 
         if (pInfo.getCursor() != null && !pInfo.getCursor().isEmpty()) {
+            Document submodelKeys = new Document("$filter", new Document("input", "$$reference.keys")
+                    .append("as", "key")
+                    .append("cond", new Document("$eq", List.of("$$key.type", KeyTypes.SUBMODEL.name()))));
+            Document submodelIds = new Document("$map", new Document("input", "$" + KEY_SMREF)
+                    .append("as", "reference")
+                    .append("in", new Document("$let", new Document("vars", new Document("keys", submodelKeys))
+                            .append("in", new Document("$arrayElemAt", List.of("$$keys.value", 0))))));
+            Document cursorIndex = new Document("$indexOfArray", List.of(submodelIds, pInfo.getCursor()));
             Document addCursorIndex = new Document("$addFields",
-                    new Document("cursorIndex", new Document("$cond", Arrays.asList(new Document("$eq", Arrays.asList(new Document("$indexOfArray", Arrays.asList("$" + KEY_SMREF_KEY_VALUE, pInfo.getCursor())), -1)), 0,
-                            new Document("$add", Arrays.asList(new Document("$indexOfArray", Arrays.asList("$" + KEY_SMREF_KEY_VALUE, pInfo.getCursor())), 1))))));
+                    new Document("cursorIndex", new Document("$add", List.of(cursorIndex, 1))));
             ops.add(context -> addCursorIndex);
 
             int limit = (pInfo.getLimit() != null && pInfo.getLimit() > 0) ? pInfo.getLimit() : Integer.MAX_VALUE;
