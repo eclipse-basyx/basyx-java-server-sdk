@@ -55,7 +55,7 @@ public class ResultMessage {
 
         body.put("timestamp", timestamp);
         body.put("messageType", this.messageType);
-        body.put("code", this.code);
+        body.put("code", Integer.toString(this.code));
         body.put("text", this.message);
         body.put("correlationId", this.correlationId);
         return body;

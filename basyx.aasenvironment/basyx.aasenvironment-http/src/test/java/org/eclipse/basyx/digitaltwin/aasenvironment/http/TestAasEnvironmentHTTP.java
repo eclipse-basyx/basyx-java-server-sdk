@@ -26,7 +26,9 @@
 package org.eclipse.basyx.digitaltwin.aasenvironment.http;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -58,10 +60,14 @@ import org.eclipse.digitaltwin.basyx.submodelrepository.SubmodelRepository;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.ResourceUtils;
+
+import tools.jackson.databind.ObjectMapper;
 
 public class TestAasEnvironmentHTTP {
 
@@ -93,6 +99,22 @@ public class TestAasEnvironmentHTTP {
 	public void baSyxResponseHeader() throws IOException, ProtocolException {
 		CloseableHttpResponse response = BaSyxHttpTestUtils.executeGetOnURL(getURL());
 		assertEquals(HttpBaSyxHeader.HEADER_VALUE, response.getHeader(HttpBaSyxHeader.HEADER_KEY).getValue());
+	}
+
+	// IDTA-01002-3-0-4, section 10.2.9.2 requires a Result for failed operations.
+	@ParameterizedTest
+	@ValueSource(strings = { "shells", "submodels", "concept-descriptions" })
+	public void invalidIdentifierReturnsErrorResult(String repository) throws IOException, ParseException {
+		try (CloseableHttpResponse response = executeGetOnURL(getURL() + "/" + repository + "/invalid-base64url=====", JSON_MIMETYPE)) {
+			assertEquals(HttpStatus.BAD_REQUEST.value(), response.getCode());
+
+			var messages = new ObjectMapper().readTree(BaSyxHttpTestUtils.getResponseAsString(response)).path("messages");
+			assertTrue(messages.isArray());
+			var message = messages.get(0);
+			assertEquals("Error", message.path("messageType").stringValue());
+			assertEquals("400", message.path("code").stringValue());
+			assertFalse(message.path("text").stringValue("").isBlank());
+		}
 	}
 
 	@Test
