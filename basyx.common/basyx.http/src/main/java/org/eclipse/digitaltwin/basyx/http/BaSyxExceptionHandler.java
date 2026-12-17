@@ -40,6 +40,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Configures overall Exception to HTTP status code mapping
@@ -51,8 +52,8 @@ import java.util.List;
 public class BaSyxExceptionHandler {
 
 	private ResponseEntity<Object> buildResponse(String message, HttpStatus status, Object object) {
-		var body = new ResultMessage(message, status.value(), object.getClass().getSimpleName() + "-" + status.value(), MessageType.Error).build();
-		return new ResponseEntity<>(List.of(body), status);
+		var error = new ResultMessage(message, status.value(), object.getClass().getSimpleName() + "-" + status.value(), MessageType.Error).build();
+		return new ResponseEntity<>(Map.of("messages", List.of(error)), status);
 	}
 
 	@ExceptionHandler(ElementDoesNotExistException.class)
