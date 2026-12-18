@@ -78,7 +78,6 @@ services:
       - ./basyx/aas-discovery.properties:/application/application.properties
     environment:
       - SERVER_SERVLET_CONTEXT_PATH=/aas-discovery
-      - BASYX_EXTERNALURL=http://${HOSTNAME:-localhost}:${PORT:-80}/aas-discovery
     restart: always
   
   # AAS Web UI

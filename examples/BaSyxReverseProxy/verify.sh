@@ -18,4 +18,8 @@ for path in aas-env aas-registry sm-registry aas-discovery aas-ui; do
     exit 1
   fi
 done
-curl -fsS -o /dev/null "$origin/aas-ui/"
+status=$(curl -fsS -o /dev/null -w '%{http_code}' "$origin/aas-ui/")
+if [[ "$status" != 200 ]]; then
+  echo "Expected HTTP 200 for /aas-ui/, got $status" >&2
+  exit 1
+fi

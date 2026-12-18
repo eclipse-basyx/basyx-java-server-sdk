@@ -47,5 +47,5 @@ For the custom address above, run `bash verify.sh http://proxy.example.test:8088
 ### Context paths
 
 If you change a context path, update the matching routes in `apache/httpd.conf` and
-the service and Web UI settings in `docker-compose.yml`. Keep the trailing slash on
-the AAS Environment's `BASYX_EXTERNALURL` so registry links point to the correct resources.
+the service and Web UI settings in `docker-compose.yml`. For registry links to work, the AAS Environment's
+`BASYX_EXTERNALURL` must match its public host, port and context path.
