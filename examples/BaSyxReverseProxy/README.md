@@ -5,7 +5,7 @@ This folder contains an example configuration for setting up the BaSyx V2 infras
 After executing 
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 the following components are started:
@@ -19,16 +19,33 @@ the following components are started:
 
 ### Apache
 
-The Apache configuration is located in the `apache` folder.
-You can change the the path to the BaSyx V2 components by modifying the `apache/httpd.conf` file.
+Apache listens on port 80 for `localhost` by default. To use a different address, set
+`HOSTNAME` and `PORT` in your shell or a Compose `.env` file. For example, if
+`proxy.example.test` resolves to the Docker host, run
 
-### BaSyx V2 components
+```bash
+HOSTNAME=proxy.example.test PORT=8088 docker compose up -d
+```
 
-The BaSyx V2 Registries are configured in the `docker-compose.yml` file.
-You can change the port mappings as well as the context path there.
+Open `http://proxy.example.test:8088/aas-ui/`. Compose uses the same address for the
+Web UI's API connections and the URLs registered by the AAS Environment.
+Apache forwards the browser's Host header so Swagger UI sends requests through the proxy.
 
-To change the context path of the AAS Environment and the AAS Discovery Service, you have to modify the `basyx/aas-env.properties` file and the `basyx/aas-discovery.properties` file.
+### Verify the proxy
 
-### AAS Env Registry Integration
+Once the services have started, inspect the Apache virtual host and run the smoke
+test with Bash, curl and jq. The test checks the four Swagger server URLs, the
+trailing-slash redirects and the Web UI.
 
-To ensure that the Registries contain the correct URLs of the AASs and Submodels, the `basyx.externalurl` property in the `basyx/aas-env.properties` file must be set to the URL of the AAS Environment.
+```bash
+docker compose exec apache httpd -S
+bash verify.sh
+```
+
+For the custom address above, run `bash verify.sh http://proxy.example.test:8088`.
+
+### Context paths
+
+If you change a context path, update the matching routes in `apache/httpd.conf` and
+the service and Web UI settings in `docker-compose.yml`. For registry links to work, the AAS Environment's
+`BASYX_EXTERNALURL` must match its public host, port and context path.

@@ -3,8 +3,11 @@ services:
   apache:
     image: httpd:alpine
     container_name: apache
+    environment:
+      PORT: "${PORT:-80}"
+      HOSTNAME: "${HOSTNAME:-localhost}"
     ports:
-      - "80:80"
+      - "${PORT:-80}:${PORT:-80}"
     volumes:
       - ./apache/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro
     restart: always
@@ -29,6 +32,7 @@ services:
       - ./aas:/application/aas
     environment:
       - SERVER_SERVLET_CONTEXT_PATH=/aas-env
+      - BASYX_EXTERNALURL=http://${HOSTNAME:-localhost}:${PORT:-80}/aas-env/
     ports:
       - 8081:8081
     restart: always
@@ -84,12 +88,12 @@ services:
       - "3000:3000"
     user: 1001:1001
     environment:
-      AAS_DISCOVERY_PATH: "http://localhost/aas-discovery/lookup/shells"
-      AAS_REGISTRY_PATH: "http://localhost/aas-registry/shell-descriptors"
-      SUBMODEL_REGISTRY_PATH: "http://localhost/sm-registry/submodel-descriptors"
-      AAS_REPO_PATH: "http://localhost/aas-env/shells"
-      SUBMODEL_REPO_PATH: "http://localhost/aas-env/submodels"
-      CD_REPO_PATH: "http://localhost/aas-env/concept-descriptions"
+      AAS_DISCOVERY_PATH: "http://${HOSTNAME:-localhost}:${PORT:-80}/aas-discovery/lookup/shells"
+      AAS_REGISTRY_PATH: "http://${HOSTNAME:-localhost}:${PORT:-80}/aas-registry/shell-descriptors"
+      SUBMODEL_REGISTRY_PATH: "http://${HOSTNAME:-localhost}:${PORT:-80}/sm-registry/submodel-descriptors"
+      AAS_REPO_PATH: "http://${HOSTNAME:-localhost}:${PORT:-80}/aas-env/shells"
+      SUBMODEL_REPO_PATH: "http://${HOSTNAME:-localhost}:${PORT:-80}/aas-env/submodels"
+      CD_REPO_PATH: "http://${HOSTNAME:-localhost}:${PORT:-80}/aas-env/concept-descriptions"
       BASE_PATH: "/aas-ui" # without trailing slash
     restart: always
     depends_on:
