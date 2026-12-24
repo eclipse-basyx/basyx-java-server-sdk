@@ -151,14 +151,24 @@ public class ValueMapperUtil {
 	}
 	
 	/**
-	 * Updates the value of {@link SubmodelElement} with its corresponding {@link SubmodelElementValue}
+	 * Updates list elements by position, since list entries have no idShort.
 	 * 
 	 * @param submodelElements          list of submodel elements
 	 * @param submodelElementValues     list of submodel element values
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithSubmodelElementValue(List<SubmodelElement> submodelElements, List<SubmodelElementValue> submodelElementValues) {
-		submodelElements.stream().forEach(submodelElement -> setSubmodelElementValue(submodelElement, submodelElementValues));
+		if (submodelElements.size() != submodelElementValues.size())
+			throw new IllegalArgumentException("Expected " + submodelElements.size() + " list values, got " + submodelElementValues.size());
+
+		for (int i = 0; i < submodelElements.size(); i++) {
+			SubmodelElement element = submodelElements.get(i);
+			SubmodelElementValue value = submodelElementValues.get(i);
+			if (!isRelatedToSubmodelElement(element, value))
+				throw new IllegalArgumentException("Incompatible list value at index " + i);
+
+			setValue(element, value);
+		}
 	}
 	
 	/**
@@ -172,22 +182,16 @@ public class ValueMapperUtil {
 		return submodelElements.stream().map(ValueMapperUtil::toSubmodelElementValue).collect(Collectors.toList());	
 	}
 
-	private static void setSubmodelElementValue(SubmodelElement submodelElement,
-			List<SubmodelElementValue> submodelElementValues) {
-		Optional<SubmodelElementValue> optionalSubmodelElementValue = submodelElementValues.stream().parallel().filter(submodelElementValue -> isRelatedToSubmodelElement(submodelElement, submodelElementValue)).findAny();
-		
-		if (!optionalSubmodelElementValue.isPresent())
-			throw new SubmodelElementValueNotFoundException(submodelElement.getIdShort());
-
-		setValue(submodelElement, optionalSubmodelElementValue.get());
-	}
-	
 	private static boolean isRelatedToSubmodelElement(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
 	    return SUBMODEL_ELEMENT_VALUE_MAP.entrySet().stream()
 	            .anyMatch(pair -> pair.getKey().isInstance(submodelElement) && pair.getValue().isInstance(submodelElementValue));
 	}
 
 	private static void setValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
+		// An empty JSON array is also a valid MultiLanguageProperty value and is decoded as one.
+		if (submodelElement instanceof SubmodelElementList && submodelElementValue instanceof MultiLanguagePropertyValue languages && languages.getValue().isEmpty())
+			submodelElementValue = new SubmodelElementListValue(List.of());
+
 		ValueMapper<SubmodelElementValue> valueMapper = getValueMapper(submodelElement);
 
 		valueMapper.setValue(submodelElementValue);
