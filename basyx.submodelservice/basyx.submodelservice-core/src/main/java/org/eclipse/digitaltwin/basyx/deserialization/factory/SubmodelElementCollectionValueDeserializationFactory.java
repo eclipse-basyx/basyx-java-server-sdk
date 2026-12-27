@@ -30,7 +30,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonMapperFactory;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.SimpleAbstractTypeResolverFactory;
@@ -40,10 +39,8 @@ import org.eclipse.digitaltwin.basyx.deserialization.SubmodelElementValueJsonDes
 import org.eclipse.digitaltwin.basyx.serialization.SpecificAssetIdValueSerializer;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.FileBlobValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.MultiLanguagePropertyValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SpecificAssetIdValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
@@ -94,18 +91,8 @@ public class SubmodelElementCollectionValueDeserializationFactory {
 		return new SubmodelElementCollectionValue(fields);
 	}
 
-	// Only the scalar DTOs can safely retain the original fields. Mutable keys, asset IDs
-	// and child lists must come from the active item at the time of the PATCH.
-	Supplier<SubmodelElementCollectionValue> collectionView(SubmodelElementValue typed) {
-		if (typed instanceof RangeValue || typed instanceof FileBlobValue) {
-			var fields = create();
-			return () -> fields;
-		}
-		return () -> currentFields(typed);
-	}
-
 	static boolean preservesMetadata(SubmodelElementValue typed, JsonNode original) {
-		return typed instanceof RangeValue || typed instanceof FileBlobValue || metadataOf(typed).equals(original);
+		return metadataOf(typed).equals(original);
 	}
 
 	// Exclude recursive children so checking the typed interpretation never walks the subtree.
@@ -119,7 +106,13 @@ public class SubmodelElementCollectionValueDeserializationFactory {
 		return METADATA.valueToTree(typed);
 	}
 
-	private static SubmodelElementCollectionValue currentFields(SubmodelElementValue typed) {
+	/** Interpret an object as collection fields using the current values of its editable children. */
+	public static SubmodelElementValue asCollection(SubmodelElementValue typed) {
+		if (typed instanceof SubmodelElementCollectionValue || typed instanceof SubmodelElementListValue
+				|| typed instanceof PropertyValue || typed instanceof MultiLanguagePropertyValue)
+			return typed;
+
+
 		Map<String, SubmodelElementValue> fields = new HashMap<>();
 		for (var field : metadataOf(typed).properties())
 			fields.put(field.getKey(), METADATA.treeToValue(field.getValue(), SubmodelElementValue.class));

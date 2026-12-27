@@ -26,6 +26,8 @@
 
 package org.eclipse.digitaltwin.basyx.serialization;
 
+import java.io.IOException;
+
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 
@@ -44,9 +46,12 @@ public class SubmodelElementListValueSerializer extends ValueSerializer<Submodel
 	@Override
 	public void serialize(SubmodelElementListValue value, JsonGenerator gen, SerializationContext serializers) {
 		gen.writeStartArray();
-		for (SubmodelElementValue element : value.getSubmodelElementValues()) {
-			gen.writePOJO(value.valueForSerialization(element));
-		}
-		gen.writeEndArray();
+		
+        for (SubmodelElementValue element : value.getSubmodelElementValues()) {
+            gen.writePOJO(element);
+        }
+        
+        gen.writeEndArray();
 	}
+
 }

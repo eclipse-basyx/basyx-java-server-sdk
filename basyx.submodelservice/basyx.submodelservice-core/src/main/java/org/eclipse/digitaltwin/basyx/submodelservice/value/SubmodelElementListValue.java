@@ -27,12 +27,9 @@
 package org.eclipse.digitaltwin.basyx.submodelservice.value;
 
 import java.util.List;
-import java.util.Map;
-import java.util.function.Supplier;
 
-import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
-import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
+import org.eclipse.digitaltwin.basyx.deserialization.factory.SubmodelElementCollectionValueDeserializationFactory;
 
 /**
  * Represents the submodel element {@link SubmodelElementList} value
@@ -42,7 +39,6 @@ import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
  */
 public class SubmodelElementListValue implements SubmodelElementValue {
 	private List<SubmodelElementValue> submodelElementValues;
-	private Map<SubmodelElementValue, Supplier<SubmodelElementCollectionValue>> originalFields = Map.of();
 	
 	@SuppressWarnings("unused")
 	private SubmodelElementListValue() {
@@ -53,34 +49,13 @@ public class SubmodelElementListValue implements SubmodelElementValue {
 		this.submodelElementValues = submodelElementValues;
 	}
 
-	public SubmodelElementListValue(List<SubmodelElementValue> values, Map<SubmodelElementValue, Supplier<SubmodelElementCollectionValue>> originalFields) {
-		this(values);
-		this.originalFields = originalFields;
-	}
-
 	/** Select the collection interpretation of an ambiguous JSON item before editing its fields. */
 	public SubmodelElementValue useCollectionValue(int index) {
 		SubmodelElementValue item = submodelElementValues.get(index);
-		SubmodelElementValue selected = collectionValue(item);
+		SubmodelElementValue selected = SubmodelElementCollectionValueDeserializationFactory.asCollection(item);
 		if (selected != item)
 			submodelElementValues.set(index, selected);
 		return selected;
-	}
-
-	/** Resolve a PATCH against the stored element without changing the caller’s list. */
-	public SubmodelElementValue valueForTarget(int index, SubmodelElement target) {
-		SubmodelElementValue item = submodelElementValues.get(index);
-		return target instanceof SubmodelElementCollection ? collectionValue(item) : item;
-	}
-
-	/** Preserve JSON scalars when integer or string getters would coerce the original values. */
-	public SubmodelElementValue valueForSerialization(SubmodelElementValue item) {
-		return item instanceof RangeValue || item instanceof FileBlobValue ? collectionValue(item) : item;
-	}
-
-	private SubmodelElementValue collectionValue(SubmodelElementValue item) {
-		var fields = originalFields.get(item);
-		return fields == null ? item : fields.get();
 	}
 
 	public List<SubmodelElementValue> getSubmodelElementValues() {

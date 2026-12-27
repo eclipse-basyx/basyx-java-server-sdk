@@ -38,6 +38,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.eclipse.digitaltwin.basyx.deserialization.ValueOnlyJsonDeserializer;
+import org.eclipse.digitaltwin.basyx.deserialization.factory.SubmodelElementCollectionValueDeserializationFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelSpecificJsonMapperFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
@@ -70,6 +71,25 @@ class TestSubmodelSpecificJsonMapper {
 
 		assertInstanceOf(RangeValue.class, ranges.getSubmodelElementValues().get(0));
 		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(collection)));
+	}
+
+	@Test
+	void shorterPatchKeepsTheOriginalFieldsOfCopiedItems() {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = """
+				[{"min":5.5,"max":6.25},{"min":9.5,"max":10.25}]
+				""";
+		var items = (SubmodelElementListValue) mapper.readValue(json, SubmodelElementValue.class);
+		var patch = new SubmodelElementListValue(items.getSubmodelElementValues().subList(0, 1));
+		var min = new DefaultProperty.Builder().idShort("min").valueType(DataTypeDefXsd.DOUBLE).value("0").build();
+		var max = new DefaultProperty.Builder().idShort("max").valueType(DataTypeDefXsd.DOUBLE).value("1").build();
+		var entry = new DefaultSubmodelElementCollection.Builder().value(List.of(min, max)).build();
+		var elements = new DefaultSubmodelElementList.Builder().value(List.of(entry, new DefaultSubmodelElementCollection())).build();
+
+		assertEquals(mapper.readTree(json).get(0), mapper.readTree(mapper.writeValueAsString(patch)).get(0));
+		new SubmodelElementListValueMapper(elements).setValue(patch);
+		assertEquals("5.5", min.getValue());
+		assertEquals("6.25", max.getValue());
 	}
 
 	@Test
@@ -232,7 +252,7 @@ class TestSubmodelSpecificJsonMapper {
 		var item = assertInstanceOf(EntityValue.class, list.getSubmodelElementValues().get(0));
 		item.getSpecificAssetIds().set(0, new SpecificAssetIdValue("serial", "after", null));
 
-		var stored = list.valueForTarget(0, new DefaultSubmodelElementCollection());
+		var stored = SubmodelElementCollectionValueDeserializationFactory.asCollection(item);
 		assertEquals(mapper.readTree(json.replace("before", "after")), mapper.readTree(mapper.writeValueAsString(list)));
 		assertEquals(mapper.readTree(mapper.writeValueAsString(list)).get(0), mapper.readTree(mapper.writeValueAsString(stored)));
 	}
@@ -247,7 +267,7 @@ class TestSubmodelSpecificJsonMapper {
 		var item = (ReferenceElementValue) list.getSubmodelElementValues().get(0);
 		item.getReferenceValue().getKeys().get(0).setValue("urn:new");
 
-		var stored = list.valueForTarget(0, new DefaultSubmodelElementCollection());
+		var stored = SubmodelElementCollectionValueDeserializationFactory.asCollection(item);
 		assertEquals(mapper.readTree(json.replace("urn:old", "urn:new")), mapper.readTree(mapper.writeValueAsString(list)));
 		assertEquals(mapper.readTree(mapper.writeValueAsString(list)).get(0), mapper.readTree(mapper.writeValueAsString(stored)));
 	}

@@ -31,11 +31,8 @@ import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElement
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementCollectionValue;
 
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
@@ -75,11 +72,10 @@ public class SubmodelElementListValueDeserializationFactory {
 	 */
 	public SubmodelElementListValue create() throws JacksonException {
 		List<SubmodelElementValue> values = new ArrayList<>();
-		Map<SubmodelElementValue, Supplier<SubmodelElementCollectionValue>> originalFields = new IdentityHashMap<>();
 		SubmodelElementValueDeserializationFactory factory = new SubmodelElementValueDeserializationFactory();
 
-		// A partial collection can have the same field names as a Range, File or relationship.
-		// Keep the typed value for SDK callers and the original fields for collection targets.
+		// Keep a typed item only if it preserves every field. Callers can copy any prefix
+		// into a new list without losing the JSON values or their precision.
 		for (JsonNode element : node) {
 			if (!isTypeOfSubmodelElementCollectionValue(element)) {
 				values.add(factory.create(ctxt, element));
@@ -87,16 +83,10 @@ public class SubmodelElementListValueDeserializationFactory {
 			}
 
 			SubmodelElementValue typed = tryTypedItem(factory, element);
-			var fields = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element);
-			if (typed == null) {
-				values.add(fields.create());
-			} else {
-				originalFields.put(typed, fields.collectionView(typed));
-				values.add(typed);
-			}
+			values.add(typed != null ? typed : new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create());
 		}
 
-		return new SubmodelElementListValue(values, originalFields);
+		return new SubmodelElementListValue(values);
 	}
 
 	private SubmodelElementValue tryTypedItem(SubmodelElementValueDeserializationFactory factory, JsonNode element) {

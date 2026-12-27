@@ -47,6 +47,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
 import org.eclipse.digitaltwin.basyx.core.exceptions.ElementDoesNotExistException;
+import org.eclipse.digitaltwin.basyx.deserialization.factory.SubmodelElementCollectionValueDeserializationFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.BasicEventValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
@@ -167,17 +168,15 @@ public class ValueMapperUtil {
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithSubmodelElementValue(List<SubmodelElement> submodelElements, List<SubmodelElementValue> submodelElementValues) {
-		setListValues(submodelElements, new SubmodelElementListValue(submodelElementValues));
-	}
+		if (submodelElementValues.size() > submodelElements.size())
+			throw new ElementDoesNotExistException("[" + submodelElements.size() + "]");
 
-	static void setListValues(List<SubmodelElement> elements, SubmodelElementListValue list) {
-		List<SubmodelElementValue> values = list.getSubmodelElementValues();
-		if (values.size() > elements.size())
-			throw new ElementDoesNotExistException("[" + elements.size() + "]");
-
-		for (int i = 0; i < values.size(); i++) {
-			SubmodelElement target = elements.get(i);
-			setValue(target, list.valueForTarget(i, target));
+		for (int i = 0; i < submodelElementValues.size(); i++) {
+			SubmodelElement target = submodelElements.get(i);
+			SubmodelElementValue item = submodelElementValues.get(i);
+			if (target instanceof SubmodelElementCollection)
+				item = SubmodelElementCollectionValueDeserializationFactory.asCollection(item);
+			setValue(target, item);
 		}
 	}
 	
