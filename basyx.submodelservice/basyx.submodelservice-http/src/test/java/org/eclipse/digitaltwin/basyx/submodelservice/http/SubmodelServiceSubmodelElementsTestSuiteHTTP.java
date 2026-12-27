@@ -681,6 +681,32 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		assertValuePatch("Coll.Items", readValue("Coll.Items"), HttpStatus.NO_CONTENT, patch);
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			[{"Speed":5}]                          | NO_CONTENT  | 5
+			[{"Speed":5},{"Load":9},{"Load":true}] | BAD_REQUEST | 1
+			[{"Speed":5},{"Load":9},{"Load":10}]   | BAD_REQUEST | 1
+			[{"Speed":5},{"Load":9},{"Other":3}]   | NOT_FOUND   | 1
+			""")
+	public void patchEntityListStatementsByName(String statements, HttpStatus status, String speed) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection","idShort":"Coll","value":[
+					{"modelType":"SubmodelElementList","idShort":"Items","typeValueListElement":"Entity","value":[{
+						"modelType":"Entity","entityType":"CoManagedEntity","statements":[
+							{"modelType":"Property","idShort":"Speed","valueType":"xs:int","value":"1"},
+							{"modelType":"Property","idShort":"Load","valueType":"xs:int","value":"2"}
+						]
+					}]}
+				]}
+				""");
+
+		String value = """
+				[{"entityType":"CoManagedEntity","specificAssetIds":[],"statements":%s}]
+				""";
+		String expected = value.formatted("[{\"Speed\":" + speed + "},{\"Load\":2}]");
+		assertValuePatch("Coll.Items", value.formatted(statements), status, expected);
+	}
+
 	@Test
 	public void rejectInvalidExternalSubjectInEntityList() throws IOException, ParseException {
 		createCollection("""

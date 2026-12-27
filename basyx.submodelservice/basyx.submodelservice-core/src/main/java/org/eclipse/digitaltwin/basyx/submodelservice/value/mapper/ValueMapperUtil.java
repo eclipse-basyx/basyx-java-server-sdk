@@ -27,6 +27,7 @@ package org.eclipse.digitaltwin.basyx.submodelservice.value.mapper;
 
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -151,18 +152,23 @@ public class ValueMapperUtil {
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithValueOnly(Collection<? extends SubmodelElement> submodelElements, List<ValueOnly> valueOnlies) {
-		submodelElements.stream().forEach(submodelElement -> setNestedValue(submodelElement, ValueMapperUtil.getSubmodelElementValue(submodelElement, valueOnlies)));
+		Map<String, SubmodelElementValue> updates = new LinkedHashMap<>();
+		for (ValueOnly entry : valueOnlies) {
+			if (updates.containsKey(entry.getIdShort()))
+				throw new IllegalArgumentException("Duplicate idShort: " + entry.getIdShort());
+
+			updates.put(entry.getIdShort(), entry.getSubmodelElementValue());
+		}
+		setValueOfSubmodelElementWithValueOnly(submodelElements, updates);
 	}
 
-	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, Map<String, SubmodelElementValue> valueOnlies) {
-		Map<String, SubmodelElement> byIdShort = submodelElements.stream().collect(Collectors.toMap(SubmodelElement::getIdShort, Function.identity()));
-		valueOnlies.forEach((idShort, value) -> {
-			SubmodelElement element = byIdShort.get(idShort);
-			if (element == null)
+	public static void setValueOfSubmodelElementWithValueOnly(Collection<? extends SubmodelElement> submodelElements, Map<String, SubmodelElementValue> valueOnlies) {
+		Map<String, ? extends SubmodelElement> byIdShort = submodelElements.stream().collect(Collectors.toMap(SubmodelElement::getIdShort, Function.identity()));
+		for (String idShort : valueOnlies.keySet())
+			if (!byIdShort.containsKey(idShort))
 				throw new ElementDoesNotExistException(idShort);
 
-			setNestedValue(element, value);
-		});
+		valueOnlies.forEach((idShort, value) -> setNestedValue(byIdShort.get(idShort), value));
 	}
 	
 	/**
