@@ -29,6 +29,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -45,6 +46,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.RelationshipElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
+import org.eclipse.digitaltwin.basyx.core.exceptions.ElementDoesNotExistException;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.BasicEventValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
@@ -146,29 +148,30 @@ public class ValueMapperUtil {
 		submodelElements.stream().forEach(submodelElement -> setValue(submodelElement, ValueMapperUtil.getSubmodelElementValue(submodelElement, valueOnlies)));
 	}
 
-	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, Map<String,SubmodelElementValue> valueOnlies) {
-		submodelElements.stream().forEach(submodelElement -> setValue(submodelElement, valueOnlies.get(submodelElement.getIdShort())));
+	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, Map<String, SubmodelElementValue> valueOnlies) {
+		Map<String, SubmodelElement> byIdShort = submodelElements.stream().collect(Collectors.toMap(SubmodelElement::getIdShort, Function.identity()));
+		valueOnlies.forEach((idShort, value) -> {
+			SubmodelElement element = byIdShort.get(idShort);
+			if (element == null)
+				throw new ElementDoesNotExistException(idShort);
+
+			setValue(element, value);
+		});
 	}
 	
 	/**
-	 * Updates list elements by position, since list entries have no idShort.
+	 * Updates supplied list positions starting at index zero. Omitted entries keep their values.
 	 * 
 	 * @param submodelElements          list of submodel elements
 	 * @param submodelElementValues     list of submodel element values
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithSubmodelElementValue(List<SubmodelElement> submodelElements, List<SubmodelElementValue> submodelElementValues) {
-		if (submodelElements.size() != submodelElementValues.size())
-			throw new IllegalArgumentException("Expected " + submodelElements.size() + " list values, got " + submodelElementValues.size());
+		if (submodelElementValues.size() > submodelElements.size())
+			throw new ElementDoesNotExistException("[" + submodelElements.size() + "]");
 
-		for (int i = 0; i < submodelElements.size(); i++) {
-			SubmodelElement element = submodelElements.get(i);
-			SubmodelElementValue value = submodelElementValues.get(i);
-			if (!isRelatedToSubmodelElement(element, value))
-				throw new IllegalArgumentException("Incompatible list value at index " + i);
-
-			setValue(element, value);
-		}
+		for (int i = 0; i < submodelElementValues.size(); i++)
+			setValue(submodelElements.get(i), submodelElementValues.get(i));
 	}
 	
 	/**
@@ -188,9 +191,12 @@ public class ValueMapperUtil {
 	}
 
 	private static void setValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
-		// An empty JSON array is also a valid MultiLanguageProperty value and is decoded as one.
+		// The decoder treats [] as a MultiLanguageProperty value. For a list it addresses no positions.
 		if (submodelElement instanceof SubmodelElementList && submodelElementValue instanceof MultiLanguagePropertyValue languages && languages.getValue().isEmpty())
-			submodelElementValue = new SubmodelElementListValue(List.of());
+			return;
+
+		if (!isRelatedToSubmodelElement(submodelElement, submodelElementValue))
+			throw new IllegalArgumentException("Incompatible value for " + submodelElement.getClass().getSimpleName());
 
 		ValueMapper<SubmodelElementValue> valueMapper = getValueMapper(submodelElement);
 

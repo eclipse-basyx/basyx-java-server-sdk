@@ -53,7 +53,7 @@ import org.eclipse.digitaltwin.basyx.submodelservice.SubmodelServiceHelper;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.ResourceUtils;
@@ -382,40 +382,36 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		BaSyxHttpTestUtils.assertSameJSONContent(expectedValue, BaSyxHttpTestUtils.getResponseAsString(response));
 	}
 
-	@Test
-	public void patchNestedListValuesByPosition() throws IOException, ParseException {
-		createCollectionWithList();
-
-		String patch = "{\"CLst\":[1e2, 2.50E-3]}";
-		assertEquals(HttpStatus.NO_CONTENT.value(), writeSubmodelElementValue("Coll", patch).getCode());
-		BaSyxHttpTestUtils.assertSameJSONContent(patch, BaSyxHttpTestUtils.getResponseAsString(requestSubmodelElementValue("Coll")));
-	}
-
+	// IDTA-01002-3-0, Annex C.1: a shorter list updates existing positions starting at index zero.
 	@ParameterizedTest
-	@ValueSource(strings = { "[]", "[3]", "[3, 4, 5]", "[3, {\"min\": 1, \"max\": 2}]" })
-	public void rejectInvalidNestedListValues(String values) throws IOException, ParseException {
-		createCollectionWithList();
+	@CsvSource(delimiter = '|', textBlock = """
+			{"CLst":[1e2, 2.50E-3]}          | NO_CONTENT  | {"CLst":[1e2, 2.50E-3], "Rows":[[], [4, 5]]}
+			{"CLst":[3]}                     | NO_CONTENT  | {"CLst":[3, 2], "Rows":[[], [4, 5]]}
+			{"CLst":[]}                      | NO_CONTENT  | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"Rows":[[], [3]]}               | NO_CONTENT  | {"CLst":[1, 2], "Rows":[[], [3, 5]]}
+			{"CLst":[3], "Rows":[[], [6]]}   | NO_CONTENT  | {"CLst":[3, 2], "Rows":[[], [6, 5]]}
+			{"CLst":[3, 4, 5]}               | NOT_FOUND   | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"Rows":[[3]]}                   | NOT_FOUND   | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"Missing":[3]}                  | NOT_FOUND   | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"CLst":[3, {"min":1,"max":2}]}  | BAD_REQUEST | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"CLst":[{"en":"text"}]}         | BAD_REQUEST | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			""")
+	public void patchNestedListValuesByPosition(String patch, HttpStatus status, String expected) throws IOException, ParseException {
+		String collection = getJSONValueAsString("CollectionWithLists.json");
+		try (CloseableHttpResponse response = BaSyxHttpTestUtils.executePostOnURL(createSubmodelElementsURL(), collection)) {
+			assertEquals(HttpStatus.CREATED.value(), response.getCode());
+		}
 
-		CloseableHttpResponse response = writeSubmodelElementValue("Coll", "{\"CLst\":" + values + "}");
-		assertEquals(HttpStatus.BAD_REQUEST.value(), response.getCode());
-		BaSyxHttpTestUtils.assertSameJSONContent("{\"CLst\":[1, 2]}", BaSyxHttpTestUtils.getResponseAsString(requestSubmodelElementValue("Coll")));
-	}
+		try (CloseableHttpResponse response = writeSubmodelElementValue("Coll", patch)) {
+			assertEquals(status.value(), response.getCode());
+			if (status.isError())
+				BaSyxHttpTestUtils.assertJSONValueEquals(BaSyxHttpTestUtils.getResponseAsString(response), "/messages/0/code", Integer.toString(status.value()));
+		}
 
-	private void createCollectionWithList() throws IOException {
-		String collection = """
-				{
-					"modelType": "SubmodelElementCollection", "idShort": "Coll",
-					"value": [{
-						"modelType": "SubmodelElementList", "idShort": "CLst",
-						"typeValueListElement": "Property", "valueTypeListElement": "xs:double",
-						"value": [
-							{ "modelType": "Property", "valueType": "xs:double", "value": "1" },
-							{ "modelType": "Property", "valueType": "xs:double", "value": "2" }
-						]
-					}]
-				}
-				""";
-		assertEquals(HttpStatus.CREATED.value(), BaSyxHttpTestUtils.executePostOnURL(createSubmodelElementsURL(), collection).getCode());
+		try (CloseableHttpResponse response = requestSubmodelElementValue("Coll")) {
+			assertEquals(HttpStatus.OK.value(), response.getCode());
+			BaSyxHttpTestUtils.assertSameJSONContent(expected, BaSyxHttpTestUtils.getResponseAsString(response));
+		}
 	}
 
 	@Test

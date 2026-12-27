@@ -1,0 +1,37 @@
+{
+	"modelType": "SubmodelElementCollection",
+	"idShort": "Coll",
+	"value": [
+		{
+			"modelType": "SubmodelElementList",
+			"idShort": "CLst",
+			"typeValueListElement": "Property",
+			"valueTypeListElement": "xs:double",
+			"value": [
+				{ "modelType": "Property", "valueType": "xs:double", "value": "1" },
+				{ "modelType": "Property", "valueType": "xs:double", "value": "2" }
+			]
+		},
+		{
+			"modelType": "SubmodelElementList",
+			"idShort": "Rows",
+			"typeValueListElement": "SubmodelElementList",
+			"value": [
+				{
+					"modelType": "SubmodelElementList",
+					"typeValueListElement": "Property",
+					"valueTypeListElement": "xs:double"
+				},
+				{
+					"modelType": "SubmodelElementList",
+					"typeValueListElement": "Property",
+					"valueTypeListElement": "xs:double",
+					"value": [
+						{ "modelType": "Property", "valueType": "xs:double", "value": "4" },
+						{ "modelType": "Property", "valueType": "xs:double", "value": "5" }
+					]
+				}
+			]
+		}
+	]
+}
