@@ -71,6 +71,11 @@ public class BaSyxExceptionHandler {
 		return buildResponse(exception.getMessage(), HttpStatus.NOT_FOUND, exception);
 	}
 
+	@ExceptionHandler(ConcurrentUpdateException.class)
+	public ResponseEntity<Object> handleConcurrentUpdateException(ConcurrentUpdateException exception) {
+		return buildResponse(exception.getMessage(), HttpStatus.CONFLICT, exception);
+	}
+
 	@ExceptionHandler(CollidingIdentifierException.class)
 	public ResponseEntity<Object> handleCollidingIdentifierException(CollidingIdentifierException exception) {
 		return buildResponse(exception.getMessage(), HttpStatus.CONFLICT, exception);

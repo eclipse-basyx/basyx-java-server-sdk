@@ -31,6 +31,7 @@ import java.util.List;
 
 import org.bson.Document;
 import org.eclipse.digitaltwin.aas4j.v3.model.*;
+import org.eclipse.digitaltwin.basyx.core.exceptions.ConcurrentUpdateException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.ElementDoesNotExistException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.SubmodelElementNotADataElementException;
 import org.eclipse.digitaltwin.basyx.core.pagination.CursorResult;
@@ -39,9 +40,9 @@ import org.eclipse.digitaltwin.basyx.submodelservice.backend.SubmodelOperations;
 import org.eclipse.digitaltwin.basyx.submodelservice.backend.MongoFilterBuilder.MongoFilterResult;
 import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.HierarchicalSubmodelElementParser;
 import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.SubmodelElementIdShortHelper;
+import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.SubmodelElementIdShortPathParser;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.factory.SubmodelElementValueMapperFactory;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.ValueMapper;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -63,6 +64,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class MongoDbSubmodelOperations implements SubmodelOperations {
 
     private static final String SUBMODEL_ELEMENTS_KEY = "submodelElements";
+
+    private static final int MAX_PATCH_ATTEMPTS = 3;
 
     private final MongoOperations mongoOperations;
     private final String collectionName;
@@ -310,12 +313,32 @@ public class MongoDbSubmodelOperations implements SubmodelOperations {
 
     @Override
     public void setSubmodelElementValue(String submodelId, String smeIdShort, SubmodelElementValue value) throws ElementDoesNotExistException {
-        SubmodelElement submodelElement = getSubmodelElement(submodelId, smeIdShort);
-        ValueMapper<SubmodelElementValue> valueMapper = SubmodelElementValueMapperFactory.create(submodelElement);
+        for (int attempt = 0; attempt < MAX_PATCH_ATTEMPTS; attempt++) {
+            var tokens = new SubmodelElementIdShortPathParser().parsePathTokens(smeIdShort);
+            String rootId = tokens.pop().getToken();
+            Aggregation aggregation = Aggregation.newAggregation(MongoFilterBuilder.buildAggregationOperations(submodelId, rootId));
+            Document snapshot = mongoOperations.aggregate(aggregation, collectionName, Document.class).getUniqueMappedResult();
+            if (snapshot == null)
+                throw new ElementDoesNotExistException(smeIdShort);
 
-        valueMapper.setValue(value);
+            SubmodelElement target = mongoOperations.getConverter().read(SubmodelElement.class, snapshot);
+            List<SubmodelElement> parents = new ArrayList<>();
+            while (!tokens.isEmpty()) {
+                parents.add(target);
+                target = tokens.pop().getSubmodelElement(target);
+            }
+            SubmodelElementValueMapperFactory.create(target).setValue(value);
 
-        updateSubmodelElement(submodelId, smeIdShort, submodelElement);
+            // Match the original BSON atomically, including siblings omitted from a partial PATCH.
+            // A concurrent write invalidates the snapshot, so reapply the patch to a fresh copy.
+            Query query = new Query(Criteria.where("_id").is(submodelId).and(SUBMODEL_ELEMENTS_KEY).is(snapshot));
+            MongoFilterResult filter = MongoFilterBuilder.parse(smeIdShort, parents);
+            Update update = new Update().set(filter.key(), target);
+            filter.filters().forEach(update::filterArray);
+            if (mongoOperations.updateFirst(query, update, collectionName).getMatchedCount() != 0)
+                return;
+        }
+        throw new ConcurrentUpdateException(smeIdShort);
     }
 
     private boolean existsSubmodel(String submodelId) {
