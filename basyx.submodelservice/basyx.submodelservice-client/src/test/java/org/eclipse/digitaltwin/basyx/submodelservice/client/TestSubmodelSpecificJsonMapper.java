@@ -27,8 +27,10 @@ package org.eclipse.digitaltwin.basyx.submodelservice.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelSpecificJsonMapperFactory;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
@@ -49,6 +51,26 @@ class TestSubmodelSpecificJsonMapper {
 
 		assertInstanceOf(RangeValue.class, ranges.getSubmodelElementValues().get(0));
 		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(collection)));
+	}
+
+	@Test
+	void nestedEntitiesShareTheirDecodedStatementsWithTheCollectionView() {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = "[1]";
+		for (int i = 0; i < 5; i++)
+			json = """
+					[{"entityType":"CoManagedEntity","statements":[{"Items":%s}]}]
+					""".formatted(json);
+
+		var list = (SubmodelElementListValue) mapper.readValue(json, SubmodelElementValue.class);
+		for (int i = 0; i < 5; i++) {
+			var entity = (EntityValue) list.getSubmodelElementValues().get(0);
+			var fields = (SubmodelElementCollectionValue) list.originalValueOf(entity);
+			var statements = (SubmodelElementListValue) fields.getValue().get("statements");
+			var statement = (SubmodelElementCollectionValue) statements.getSubmodelElementValues().get(0);
+			list = (SubmodelElementListValue) entity.getStatements().get(0).getSubmodelElementValue();
+			assertSame(list, statement.getValue().get("Items"));
+		}
 	}
 
 	@Test

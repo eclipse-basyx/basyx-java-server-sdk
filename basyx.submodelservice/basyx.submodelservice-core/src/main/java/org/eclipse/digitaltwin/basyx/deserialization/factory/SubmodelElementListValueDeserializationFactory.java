@@ -26,6 +26,7 @@
 
 package org.eclipse.digitaltwin.basyx.deserialization.factory;
 
+import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfEntityValue;
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementCollectionValue;
 
 import java.util.ArrayList;
@@ -72,6 +73,10 @@ public class SubmodelElementListValueDeserializationFactory {
 		// A partial collection can have the same field names as a Range, File or relationship.
 		// Keep the typed value for SDK callers and the original fields for collection targets.
 		for (JsonNode element : node) {
+			if (element.has("statements") && isTypeOfEntityValue(element) && !hasEntityStatements(element.get("statements"))) {
+				values.add(new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create());
+				continue;
+			}
 			SubmodelElementValue item;
 			try {
 				item = factory.create(ctxt, element);
@@ -81,10 +86,19 @@ public class SubmodelElementListValueDeserializationFactory {
 				item = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
 			}
 			if (!(item instanceof SubmodelElementCollectionValue) && isTypeOfSubmodelElementCollectionValue(element))
-				originalFields.put(item, new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create());
+				originalFields.put(item, new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create(item));
 			values.add(item);
 		}
 
 		return new SubmodelElementListValue(values, originalFields);
+	}
+
+	private static boolean hasEntityStatements(JsonNode statements) {
+		if (!statements.isArray())
+			return false;
+		for (JsonNode statement : statements)
+			if (!statement.isObject() || statement.size() != 1)
+				return false;
+		return true;
 	}
 }
