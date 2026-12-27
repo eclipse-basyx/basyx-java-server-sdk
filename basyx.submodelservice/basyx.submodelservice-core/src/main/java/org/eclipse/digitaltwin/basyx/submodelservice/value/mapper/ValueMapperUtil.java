@@ -172,15 +172,8 @@ public class ValueMapperUtil {
 		if (submodelElementValues.size() > submodelElements.size())
 			throw new ElementDoesNotExistException("[" + submodelElements.size() + "]");
 
-		for (int i = 0; i < submodelElementValues.size(); i++) {
-			SubmodelElement target = submodelElements.get(i);
-			SubmodelElementValue item = submodelElementValues.get(i);
-			if (target instanceof SubmodelElementCollection)
-				item = SubmodelElementCollectionValueDeserializationFactory.asCollection(item);
-			else if (target instanceof Range && item instanceof SubmodelElementCollectionValue fields)
-				item = toRangeValue(fields);
-			setValue(target, item);
-		}
+		for (int i = 0; i < submodelElementValues.size(); i++)
+			setValue(submodelElements.get(i), submodelElementValues.get(i));
 	}
 	
 	// The decoder keeps 5.0 and 1e2 as collection fields to preserve their original JSON.
@@ -226,6 +219,11 @@ public class ValueMapperUtil {
 					.collect(Collectors.toList());
 			submodelElementValue = new SubmodelElementListValue(items);
 		}
+
+		if (submodelElement instanceof SubmodelElementCollection)
+			submodelElementValue = SubmodelElementCollectionValueDeserializationFactory.asCollection(submodelElementValue);
+		else if (submodelElement instanceof Range && submodelElementValue instanceof SubmodelElementCollectionValue fields)
+			submodelElementValue = toRangeValue(fields);
 
 		if (!isRelatedToSubmodelElement(submodelElement, submodelElementValue))
 			throw new IllegalArgumentException("Incompatible value for " + submodelElement.getClass().getSimpleName());

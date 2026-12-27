@@ -37,6 +37,9 @@ import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElement
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementCollectionValue;
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementListValue;
 
+import java.util.List;
+import java.util.Set;
+
 import org.eclipse.digitaltwin.basyx.deserialization.exception.SubmodelElementValueDeserializationException;
 import org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.JsonNumberNode;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
@@ -49,6 +52,7 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceElementValue
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.RelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -62,6 +66,7 @@ import tools.jackson.databind.DeserializationContext;
  *
  */
 public class SubmodelElementValueDeserializationFactory {
+	private static final Set<String> ENTITY_FIELDS = Set.of("entityType", "statements", "globalAssetId", "specificAssetIds");
 
 	/**
 	 * Deserializes the corresponding {@link SubmodelElementValue} based on the
@@ -90,8 +95,90 @@ public class SubmodelElementValueDeserializationFactory {
 		throw new SubmodelElementValueDeserializationException();
 	}
 
+	/** Keep nested fields lossless until the stored element determines their type. */
+	public SubmodelElementValue createNested(DeserializationContext ctxt, JsonNode node) {
+		if (!isTypeOfSubmodelElementCollectionValue(node))
+			return create(ctxt, node);
+
+		SubmodelElementValue typed = tryTypedItem(ctxt, node);
+		return typed != null ? typed : new SubmodelElementCollectionValueDeserializationFactory(ctxt, node).create();
+	}
+
+	private SubmodelElementValue tryTypedItem(DeserializationContext ctxt, JsonNode element) {
+		String children = null;
+		if (isTypeOfEntityValue(element)) {
+			if (!hasEntityFields(element))
+				return null;
+			children = "statements";
+		} else if (isTypeOfAnnotatedRelationshipElementValue(element)) {
+			children = "annotation";
+		}
+
+		// Only metadata can disambiguate the item. Never retry a failed child as its parent collection.
+		JsonNode metadata = element;
+		if (children != null) {
+			if (!hasNamedValues(element.get(children)))
+				return null;
+			var copy = ctxt.getNodeFactory().objectNode();
+			for (var field : element.properties())
+				copy.set(field.getKey(), field.getValue());
+			copy.putArray(children);
+			metadata = copy;
+		}
+
+		SubmodelElementValue typed;
+		try {
+			typed = createTypedObject(ctxt, metadata);
+		} catch (JacksonException invalidMetadata) {
+			return null;
+		}
+
+		if (typed == null || !SubmodelElementCollectionValueDeserializationFactory.preservesMetadata(typed, metadata))
+			return null;
+
+		if (typed instanceof EntityValue entity)
+			readChildren(ctxt, element.get("statements"), entity.getStatements());
+		else if (typed instanceof AnnotatedRelationshipElementValue relationship)
+			readChildren(ctxt, element.get("annotation"), relationship.getAnnotation());
+		return typed;
+	}
+
+	private static void readChildren(DeserializationContext ctxt, JsonNode children, List<ValueOnly> values) {
+		for (JsonNode child : children)
+			values.add(ctxt.readTreeAsValue(child, ValueOnly.class));
+	}
+
+	private static boolean hasEntityFields(JsonNode element) {
+		if (!ENTITY_FIELDS.containsAll(element.propertyNames()) || !element.get("entityType").isString())
+			return false;
+		if (element.has("globalAssetId") && !element.get("globalAssetId").isString())
+			return false;
+		JsonNode ids = element.get("specificAssetIds");
+		if (ids == null)
+			return true;
+		if (!ids.isArray())
+			return false;
+		for (JsonNode id : ids) {
+			if (!id.isObject() || id.size() != (id.has("externalSubjectId") ? 2 : 1))
+				return false;
+			var pair = id.properties().iterator().next();
+			if (pair.getKey().equals("externalSubjectId") || !pair.getValue().isString())
+				return false;
+		}
+		return true;
+	}
+
+	private static boolean hasNamedValues(JsonNode children) {
+		if (!children.isArray())
+			return false;
+		for (JsonNode child : children)
+			if (!child.isObject() || child.size() != 1)
+				return false;
+		return true;
+	}
+
 	// A collection can share field names with a typed object. Leave collection traversal to the caller.
-	SubmodelElementValue createTypedObject(DeserializationContext ctxt, JsonNode node) {
+	private SubmodelElementValue createTypedObject(DeserializationContext ctxt, JsonNode node) {
 		if (isTypeOfRangeValue(node))
 			return ctxt.readTreeAsValue(node, RangeValue.class);
 		if (isTypeOfFileBlobValue(node))

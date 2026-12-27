@@ -455,6 +455,29 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 	}
 
 	@ParameterizedTest
+	@CsvSource({ "5.5, BAD_REQUEST, 1, 2", "5.0, NO_CONTENT, 5, 6" })
+	public void patchRangeInsideAListEntryWithoutTruncation(String min, HttpStatus status, String expectedMin, String expectedMax) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[
+							{"modelType":"Property","idShort":"Label","valueType":"xs:string","value":"bar"},
+							{"modelType":"Range","idShort":"Pressure","valueType":"xs:double","min":"1","max":"2"}
+						]}
+					]}
+				]}
+				""");
+
+		String patch = """
+				{"Items":[{"Pressure":{"min":%s,"max":6}}]}
+				""".formatted(min);
+		String expected = """
+				{"Items":[{"Label":"bar","Pressure":{"min":%s,"max":%s}}]}
+				""".formatted(expectedMin, expectedMax);
+		assertCollectionPatch(patch, status, expected);
+	}
+
+	@ParameterizedTest
 	@CsvSource({ "contentType, value", "first, second" })
 	public void patchListEntryWithAmbiguousFieldNames(String first, String second) throws IOException, ParseException {
 		createCollection("""

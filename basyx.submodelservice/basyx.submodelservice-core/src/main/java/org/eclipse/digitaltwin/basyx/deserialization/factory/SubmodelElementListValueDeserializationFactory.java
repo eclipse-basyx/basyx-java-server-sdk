@@ -26,20 +26,11 @@
 
 package org.eclipse.digitaltwin.basyx.deserialization.factory;
 
-import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfAnnotatedRelationshipElementValue;
-import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfEntityValue;
-import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementCollectionValue;
-
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
-import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -53,7 +44,6 @@ import tools.jackson.databind.DeserializationContext;
  *
  */
 public class SubmodelElementListValueDeserializationFactory {
-	private static final Set<String> ENTITY_FIELDS = Set.of("entityType", "statements", "globalAssetId", "specificAssetIds");
 	
 	private DeserializationContext ctxt;
 	private JsonNode node;
@@ -74,91 +64,9 @@ public class SubmodelElementListValueDeserializationFactory {
 		List<SubmodelElementValue> values = new ArrayList<>();
 		SubmodelElementValueDeserializationFactory factory = new SubmodelElementValueDeserializationFactory();
 
-		// Keep a typed item only if it preserves every field. Callers can copy any prefix
-		// into a new list without losing the JSON values or their precision.
-		for (JsonNode element : node) {
-			if (!isTypeOfSubmodelElementCollectionValue(element)) {
-				values.add(factory.create(ctxt, element));
-				continue;
-			}
-
-			SubmodelElementValue typed = tryTypedItem(factory, element);
-			values.add(typed != null ? typed : new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create());
-		}
+		for (JsonNode element : node)
+			values.add(factory.createNested(ctxt, element));
 
 		return new SubmodelElementListValue(values);
-	}
-
-	private SubmodelElementValue tryTypedItem(SubmodelElementValueDeserializationFactory factory, JsonNode element) {
-		String children = null;
-		if (isTypeOfEntityValue(element)) {
-			if (!hasEntityFields(element))
-				return null;
-			children = "statements";
-		} else if (isTypeOfAnnotatedRelationshipElementValue(element)) {
-			children = "annotation";
-		}
-
-		// Only metadata can disambiguate the item. Never retry a failed child as its parent collection.
-		JsonNode metadata = element;
-		if (children != null) {
-			if (!hasNamedValues(element.get(children)))
-				return null;
-			var copy = ctxt.getNodeFactory().objectNode();
-			for (var field : element.properties())
-				copy.set(field.getKey(), field.getValue());
-			copy.putArray(children);
-			metadata = copy;
-		}
-
-		SubmodelElementValue typed;
-		try {
-			typed = factory.createTypedObject(ctxt, metadata);
-		} catch (JacksonException invalidMetadata) {
-			return null;
-		}
-
-		if (typed == null || !SubmodelElementCollectionValueDeserializationFactory.preservesMetadata(typed, metadata))
-			return null;
-
-		if (typed instanceof EntityValue entity)
-			readChildren(element.get("statements"), entity.getStatements());
-		else if (typed instanceof AnnotatedRelationshipElementValue relationship)
-			readChildren(element.get("annotation"), relationship.getAnnotation());
-		return typed;
-	}
-
-	private void readChildren(JsonNode children, List<ValueOnly> values) {
-		for (JsonNode child : children)
-			values.add(ctxt.readTreeAsValue(child, ValueOnly.class));
-	}
-
-	private static boolean hasEntityFields(JsonNode element) {
-		if (!ENTITY_FIELDS.containsAll(element.propertyNames()) || !element.get("entityType").isString())
-			return false;
-		if (element.has("globalAssetId") && !element.get("globalAssetId").isString())
-			return false;
-		JsonNode ids = element.get("specificAssetIds");
-		if (ids == null)
-			return true;
-		if (!ids.isArray())
-			return false;
-		for (JsonNode id : ids) {
-			if (!id.isObject() || id.size() != (id.has("externalSubjectId") ? 2 : 1))
-				return false;
-			var pair = id.properties().iterator().next();
-			if (pair.getKey().equals("externalSubjectId") || !pair.getValue().isString())
-				return false;
-		}
-		return true;
-	}
-
-	private static boolean hasNamedValues(JsonNode children) {
-		if (!children.isArray())
-			return false;
-		for (JsonNode child : children)
-			if (!child.isObject() || child.size() != 1)
-				return false;
-		return true;
 	}
 }

@@ -87,7 +87,7 @@ public class SubmodelElementCollectionValueDeserializationFactory {
 		Map<String, SubmodelElementValue> fields = new HashMap<>();
 		var factory = new SubmodelElementValueDeserializationFactory();
 		for (var field : node.properties())
-			fields.put(field.getKey(), factory.create(ctxt, field.getValue()));
+			fields.put(field.getKey(), factory.createNested(ctxt, field.getValue()));
 		return new SubmodelElementCollectionValue(fields);
 	}
 

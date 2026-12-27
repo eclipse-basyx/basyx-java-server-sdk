@@ -161,7 +161,15 @@ class TestSubmodelSpecificJsonMapper {
 
 	@Test
 	void aRejectedChildDoesNotRestartItsParentDecoders() {
-		var reader = new ChildReader();
+		var reader = new ChildReader() {
+			@Override
+			public ValueOnly deserialize(JsonParser parser, DeserializationContext context) {
+				var value = super.deserialize(parser, context);
+				if (value.getIdShort().equals("Reject"))
+					context.reportInputMismatch(ValueOnly.class, "Rejected child");
+				return value;
+			}
+		};
 		var module = new SimpleModule().addDeserializer(ValueOnly.class, reader);
 		var mapper = new SubmodelSpecificJsonMapperFactory().create().rebuild().addModule(module).build();
 		String json = """
@@ -172,7 +180,12 @@ class TestSubmodelSpecificJsonMapper {
 					[{"entityType":"CoManagedEntity","statements":[{"Items":%s}]}]
 					""".formatted(json);
 
-		String payload = json;
+		var decoded = mapper.readValue(json, SubmodelElementValue.class);
+		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(decoded)));
+		assertEquals(6, reader.calls);
+
+		reader.calls = 0;
+		String payload = json.replace("\"Items\":{", "\"Reject\":{");
 		assertThrows(JacksonException.class, () -> mapper.readValue(payload, SubmodelElementValue.class));
 		assertEquals(6, reader.calls);
 	}
