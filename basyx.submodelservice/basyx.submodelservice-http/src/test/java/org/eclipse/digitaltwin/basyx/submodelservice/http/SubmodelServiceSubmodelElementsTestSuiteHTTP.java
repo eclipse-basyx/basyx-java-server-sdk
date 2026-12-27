@@ -682,6 +682,27 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 	}
 
 	@Test
+	public void rejectInvalidExternalSubjectInEntityList() throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection","idShort":"Coll","value":[
+					{"modelType":"SubmodelElementList","idShort":"Items","typeValueListElement":"Entity","value":[{
+						"modelType":"Entity","entityType":"SelfManagedEntity","globalAssetId":"urn:asset"
+					}]}
+				]}
+				""");
+
+		String patch = """
+				[{"entityType":"SelfManagedEntity","statements":[],"specificAssetIds":[
+					{"serial":"s1","externalSubjectId":{"type":"ExternalReference","keys":%s}}
+				]}]
+				""";
+		String valid = patch.formatted("[{\"type\":\"GlobalReference\",\"value\":\"urn:example\"}]");
+		assertValuePatch("Coll.Items", valid, HttpStatus.NO_CONTENT, valid);
+		assertValuePatch("Coll.Items", patch.formatted("[null]"), HttpStatus.BAD_REQUEST, valid);
+		assertValuePatch("Coll.Items", patch.formatted("[]"), HttpStatus.BAD_REQUEST, valid);
+	}
+
+	@Test
 	public void patchDirectListClearsReferenceInCollection() throws IOException, ParseException {
 		createCollection("""
 				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
