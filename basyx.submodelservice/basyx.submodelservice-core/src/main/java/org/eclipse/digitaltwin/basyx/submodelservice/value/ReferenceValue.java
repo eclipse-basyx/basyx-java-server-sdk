@@ -31,6 +31,9 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 /**
  * Represents the model element {@link Reference} value
  * 
@@ -41,9 +44,12 @@ public class ReferenceValue {
 	private ReferenceTypes type;
 	private List<Key> keys;
 	
-	@SuppressWarnings("unused")
-	private ReferenceValue() {
-		super();
+	@JsonCreator
+	private static ReferenceValue fromJson(@JsonProperty("type") ReferenceTypes type, @JsonProperty("keys") List<Key> keys) {
+		if (type == null || keys == null || keys.isEmpty() || keys.stream().anyMatch(key -> key == null || key.getType() == null || key.getValue() == null))
+			throw new IllegalArgumentException("Expected a reference type and non-empty keys with type and value");
+
+		return new ReferenceValue(type, keys);
 	}
 	
 	public ReferenceValue(ReferenceTypes type, List<Key> keys) {

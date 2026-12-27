@@ -32,6 +32,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
+import java.util.List;
 
 import org.apache.hc.client5.http.ClientProtocolException;
 import org.apache.hc.client5.http.classic.methods.HttpPut;
@@ -650,9 +651,34 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 				[{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:example"}]}]
 				""";
 		assertValuePatch("Coll.Items", patch, HttpStatus.NO_CONTENT, patch);
+		for (String keys : List.of("[null]", "[]", "[{}]"))
+			assertValuePatch("Coll.Items", "[{\"type\":\"ExternalReference\",\"keys\":" + keys + "}]", HttpStatus.BAD_REQUEST, patch);
 		assertValuePatch("Coll.Items", "[null]", HttpStatus.NO_CONTENT, "[null]");
 		assertValuePatch("Coll.Items", patch, HttpStatus.NO_CONTENT, patch);
 		assertValuePatch("Coll.Items", "[{}]", HttpStatus.NO_CONTENT, "[null]");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "Entity, statements, statements", "AnnotatedRelationshipElement, annotations, annotation" })
+	public void replayClearedReferenceInListItem(String type, String modelField, String valueField) throws IOException, ParseException {
+		String attributes = type.equals("Entity") ? "\"entityType\":\"CoManagedEntity\",\"specificAssetIds\":[]" : """
+				"first":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:first"}]},
+				"second":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:second"}]}
+				""";
+		createCollection("""
+				{"modelType":"SubmodelElementCollection","idShort":"Coll","value":[
+					{"modelType":"SubmodelElementList","idShort":"Items","typeValueListElement":"%1$s","value":[{
+						"modelType":"%1$s",%2$s,"%3$s":[{"modelType":"ReferenceElement","idShort":"Link",
+							"value":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:example"}]}}]
+					}]}
+				]}
+				""".formatted(type, attributes, modelField));
+
+		String patch = """
+				[{%s,"%s":[{"Link":{}}]}]
+				""".formatted(attributes, valueField);
+		assertValuePatch("Coll.Items", patch, HttpStatus.NO_CONTENT, patch);
+		assertValuePatch("Coll.Items", readValue("Coll.Items"), HttpStatus.NO_CONTENT, patch);
 	}
 
 	@Test

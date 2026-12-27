@@ -104,6 +104,10 @@ public class ValueMapperUtil {
 		SubmodelElementValue submodelElementValue = new SubmodelElementValueMapperFactory().create(submodelElement)
 				.getValue();
 
+		// Statements and annotations must retain the name when an empty reference is sent back.
+		if (submodelElement instanceof ReferenceElement && submodelElementValue == null)
+			submodelElementValue = new SubmodelElementCollectionValue(Map.of());
+
 		return new ValueOnly(idShort, submodelElementValue);
 	}
 
@@ -136,9 +140,7 @@ public class ValueMapperUtil {
 	 * 
 	 */
 	public static List<ValueOnly> createValueOnlyCollection(Collection<SubmodelElement> submodelElements) {
-		// Unset references have no named field. In a positional list their null slot must remain.
-		return submodelElements.stream().map(ValueMapperUtil::toValueOnly)
-				.filter(value -> value.getSubmodelElementValue() != null).collect(Collectors.toList());
+		return submodelElements.stream().map(ValueMapperUtil::toValueOnly).collect(Collectors.toList());
 	}
 		
 	/**

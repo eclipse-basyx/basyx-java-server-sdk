@@ -26,6 +26,7 @@
 
 package org.eclipse.digitaltwin.basyx.submodelservice.value.mapper;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
@@ -47,7 +48,10 @@ public class SubmodelElementCollectionValueMapper implements ValueMapper<Submode
 
 	@Override
 	public SubmodelElementCollectionValue getValue() {
-		return new SubmodelElementCollectionValue(ValueMapperUtil.createValueOnlyCollection(submodelElementCollection.getValue()).stream().collect(Collectors.toMap(ValueOnly::getIdShort, ValueOnly::getSubmodelElementValue)));
+		return new SubmodelElementCollectionValue(submodelElementCollection.getValue().stream()
+				.filter(element -> !(element instanceof ReferenceElement reference) || reference.getValue() != null)
+				.map(ValueMapperUtil::toValueOnly)
+				.collect(Collectors.toMap(ValueOnly::getIdShort, ValueOnly::getSubmodelElementValue)));
 	}
 
 	@Override
