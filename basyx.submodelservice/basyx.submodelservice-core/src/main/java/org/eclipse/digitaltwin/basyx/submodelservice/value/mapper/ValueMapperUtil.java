@@ -204,6 +204,9 @@ public class ValueMapperUtil {
 			submodelElementValue = new SubmodelElementListValue(items);
 		}
 
+		if (submodelElement instanceof SubmodelElementCollection && submodelElementValue instanceof RangeValue.ListItem range)
+			submodelElementValue = range.asCollectionValue();
+
 		if (!isRelatedToSubmodelElement(submodelElement, submodelElementValue))
 			throw new IllegalArgumentException("Incompatible value for " + submodelElement.getClass().getSimpleName());
 

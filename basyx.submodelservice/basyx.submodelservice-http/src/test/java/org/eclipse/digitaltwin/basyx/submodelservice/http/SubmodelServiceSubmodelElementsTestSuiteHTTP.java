@@ -417,6 +417,28 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 	}
 
 	@ParameterizedTest
+	@CsvSource({ "5, 6", "5.5, 6", "3000000000, 4000000000" })
+	public void patchListEntriesWithRangeFields(String min, String max) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[
+							{"modelType":"Property", "idShort":"min", "valueType":"xs:double", "value":"1"},
+							{"modelType":"Property", "idShort":"max", "valueType":"xs:double", "value":"2"},
+							{"modelType":"Property", "idShort":"Unit", "valueType":"xs:string", "value":"bar"}
+						]}
+					]},
+					{"modelType":"SubmodelElementList", "idShort":"Ranges", "typeValueListElement":"Range", "valueTypeListElement":"xs:int",
+					 "value":[{"modelType":"Range", "valueType":"xs:int", "min":"1", "max":"2"}]}
+				]}
+				""");
+
+		String patch = "{\"Items\":[{\"min\":%s,\"max\":%s}], \"Ranges\":[{\"min\":5,\"max\":6}]}".formatted(min, max);
+		String expected = "{\"Items\":[{\"min\":%s,\"max\":%s,\"Unit\":\"bar\"}], \"Ranges\":[{\"min\":5,\"max\":6}]}".formatted(min, max);
+		assertCollectionPatch(patch, HttpStatus.NO_CONTENT, expected);
+	}
+
+	@ParameterizedTest
 	@CsvSource({ "RelationshipElement, setAnnotatedRelationshipElementValue.json", "AnnotatedRelationshipElement, setRelationshipElementValue.json" })
 	public void rejectMismatchedRelationshipListEntry(String type, String valueFile) throws IOException, ParseException {
 		createCollection("""

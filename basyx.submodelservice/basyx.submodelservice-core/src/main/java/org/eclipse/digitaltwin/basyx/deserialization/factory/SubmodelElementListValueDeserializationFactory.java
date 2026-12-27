@@ -26,9 +26,13 @@
 
 package org.eclipse.digitaltwin.basyx.deserialization.factory;
 
+import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfRangeValue;
+
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 import tools.jackson.core.JacksonException;
@@ -64,9 +68,21 @@ public class SubmodelElementListValueDeserializationFactory {
 
 		// Not ctxt.readTreeAsValue: it would read the numbers again without their text as sent
 		for (JsonNode element : node)
-			submodelElementValues.add(new SubmodelElementValueDeserializationFactory().create(ctxt, element));
+			submodelElementValues.add(decodeItem(element));
 		
 		return new SubmodelElementListValue(submodelElementValues);
 	}
 
+	private SubmodelElementValue decodeItem(JsonNode element) {
+		if (!isTypeOfRangeValue(element))
+			return new SubmodelElementValueDeserializationFactory().create(ctxt, element);
+
+		SubmodelElementCollectionValue fields = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
+		try {
+			return new RangeValue.ListItem(ctxt.readTreeAsValue(element, RangeValue.class), fields);
+		} catch (JacksonException e) {
+			// Collection members can hold values that are not integer range bounds.
+			return fields;
+		}
+	}
 }
