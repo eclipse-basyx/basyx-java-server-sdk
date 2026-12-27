@@ -44,19 +44,20 @@ public class ReferenceElementValueMapper implements ValueMapper<ReferenceElement
 
 	@Override
 	public ReferenceElementValue getValue() {
-		return new ReferenceElementValue(new ReferenceValue(referenceElement.getValue().getType(), referenceElement.getValue().getKeys()));
+		Reference reference = referenceElement.getValue();
+		return reference == null ? null : new ReferenceElementValue(new ReferenceValue(reference));
 	}
 
 	@Override
 	public void setValue(ReferenceElementValue referenceElementValue) {
-		referenceElement.setValue(updateReference(referenceElementValue));
-	}
-
-	private Reference updateReference(ReferenceElementValue referenceElementValue) {
+		ReferenceValue value = referenceElementValue.getReferenceValue();
 		Reference reference = referenceElement.getValue();
-		reference.setType(referenceElementValue.getReferenceValue().getType());
-		reference.setKeys(referenceElementValue.getReferenceValue().getKeys());
-		
-		return referenceElement.getValue();
+		if (reference == null) {
+			referenceElement.setValue(value.toReference());
+			return;
+		}
+
+		reference.setType(value.getType());
+		reference.setKeys(value.getKeys());
 	}
 }

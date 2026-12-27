@@ -136,7 +136,9 @@ public class ValueMapperUtil {
 	 * 
 	 */
 	public static List<ValueOnly> createValueOnlyCollection(Collection<SubmodelElement> submodelElements) {
-		return submodelElements.stream().map(ValueMapperUtil::toValueOnly).collect(Collectors.toList());
+		// Unset references have no named field. In a positional list their null slot must remain.
+		return submodelElements.stream().map(ValueMapperUtil::toValueOnly)
+				.filter(value -> value.getSubmodelElementValue() != null).collect(Collectors.toList());
 	}
 		
 	/**
@@ -212,12 +214,23 @@ public class ValueMapperUtil {
 
 	// Only the nested decoder checks that typed objects preserve all original collection fields.
 	private static void setNestedValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
+		// A reference without a value is represented by null or an empty object.
+		if (submodelElement instanceof ReferenceElement reference && isEmptyReference(submodelElementValue)) {
+			reference.setValue(null);
+			return;
+		}
+
 		if (submodelElement instanceof SubmodelElementCollection)
 			submodelElementValue = SubmodelElementCollectionValueDeserializationFactory.asCollection(submodelElementValue);
 		else if (submodelElement instanceof Range && submodelElementValue instanceof SubmodelElementCollectionValue fields)
 			submodelElementValue = toRangeValue(fields);
 
 		setValue(submodelElement, submodelElementValue);
+	}
+
+	private static boolean isEmptyReference(SubmodelElementValue value) {
+		return value == null || value instanceof PropertyValue property && property.getValue() == null
+				|| value instanceof SubmodelElementCollectionValue fields && fields.getValue().isEmpty();
 	}
 
 	/**

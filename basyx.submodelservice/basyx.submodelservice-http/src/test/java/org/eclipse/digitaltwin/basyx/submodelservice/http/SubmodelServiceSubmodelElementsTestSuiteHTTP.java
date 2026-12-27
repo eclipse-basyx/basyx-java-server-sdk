@@ -566,6 +566,7 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 
 		String patch = "{\"Items\":[" + getJSONValueAsString("value/" + valueFile) + "]}";
 		assertCollectionPatch(patch, HttpStatus.BAD_REQUEST, readCollectionValue());
+		assertValuePatch("Coll.Items", "[{\"first\":null,\"second\":null}]", HttpStatus.BAD_REQUEST, readValue("Coll.Items"));
 	}
 
 	private void createCollection(String collection) throws IOException {
@@ -627,12 +628,64 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 			Coll.Rows%5B1%5D | [7]                    | NO_CONTENT  | [7, 5]
 			Coll.CLst        | [3, 4, 5]              | NOT_FOUND   | [1, 2]
 			Coll.CLst        | [3, {"min":1,"max":2}] | BAD_REQUEST | [1, 2]
+			Coll.CLst        | [{"unknown":null}]     | BAD_REQUEST | [1, 2]
 			Coll.CLst        | 5                      | BAD_REQUEST | [1, 2]
 			Coll.Rows        | [null]                 | BAD_REQUEST | [[], [4, 5]]
 			""")
 	public void patchDirectListValue(String path, String patch, HttpStatus status, String expected) throws IOException, ParseException {
 		createCollection(getJSONValueAsString("CollectionWithLists.json"));
 		assertValuePatch(path, patch, status, expected);
+	}
+
+	@Test
+	public void patchDirectListInitializesMissingReference() throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"ReferenceElement",
+					 "value":[{"modelType":"ReferenceElement"}]}
+				]}
+				""");
+
+		String patch = """
+				[{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:example"}]}]
+				""";
+		assertValuePatch("Coll.Items", patch, HttpStatus.NO_CONTENT, patch);
+		assertValuePatch("Coll.Items", "[null]", HttpStatus.NO_CONTENT, "[null]");
+		assertValuePatch("Coll.Items", patch, HttpStatus.NO_CONTENT, patch);
+		assertValuePatch("Coll.Items", "[{}]", HttpStatus.NO_CONTENT, "[null]");
+	}
+
+	@Test
+	public void patchDirectListClearsReferenceInCollection() throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[
+							{"modelType":"ReferenceElement", "idShort":"Link",
+							 "value":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:example"}]}}
+						]}
+					]}
+				]}
+				""");
+
+		assertValuePatch("Coll.Items", "[{\"Link\":{}}]", HttpStatus.NO_CONTENT, "[{}]");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			Blob   | "contentType":"text/plain","value":"YQ=="    | [{"contentType":"text/plain","value":null}]
+			File   | "contentType":"text/plain","value":"old.txt" | [{"contentType":null,"value":"new.txt"}]
+			Entity | "entityType":"CoManagedEntity"               | [{"entityType":null,"statements":[]}]
+			""")
+	public void rejectDirectListItemWithNullField(String type, String initial, String patch) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"%1$s",
+					 "value":[{"modelType":"%1$s",%2$s}]}
+				]}
+				""".formatted(type, initial));
+
+		assertValuePatch("Coll.Items", patch, HttpStatus.BAD_REQUEST, readValue("Coll.Items"));
 	}
 
 	@Test

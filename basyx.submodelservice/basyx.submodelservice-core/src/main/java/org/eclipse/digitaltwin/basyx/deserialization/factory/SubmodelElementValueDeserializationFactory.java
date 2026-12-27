@@ -35,7 +35,6 @@ import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElement
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfReferenceElementValue;
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfRelationshipElementValue;
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementCollectionValue;
-import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementListValue;
 
 import java.util.List;
 import java.util.Set;
@@ -82,7 +81,7 @@ public class SubmodelElementValueDeserializationFactory {
 			return createPropertyValue(node);
 		if (isTypeOfMultiLanguagePropertyValue(node))
 			return new MultiLanguagePropertyValueDeserializationFactory(node).create();
-		if (isTypeOfSubmodelElementListValue(node))
+		if (node.isArray())
 			return new SubmodelElementListValueDeserializationFactory(ctxt, node).create();
 
 		if (node.isObject()) {
@@ -97,8 +96,12 @@ public class SubmodelElementValueDeserializationFactory {
 
 	/** Keep nested fields lossless until the stored element determines their type. */
 	public SubmodelElementValue createNested(DeserializationContext ctxt, JsonNode node) {
-		if (!isTypeOfSubmodelElementCollectionValue(node))
+		if (!node.isObject())
 			return create(ctxt, node);
+
+		// A null field cannot be bound safely to a typed item (e.g. a primitive range bound).
+		if (!isTypeOfSubmodelElementCollectionValue(node))
+			throw new IllegalArgumentException("Invalid field in nested ValueOnly object");
 
 		SubmodelElementValue typed = tryTypedItem(ctxt, node);
 		return typed != null ? typed : new SubmodelElementCollectionValueDeserializationFactory(ctxt, node).create();
@@ -179,12 +182,8 @@ public class SubmodelElementValueDeserializationFactory {
 
 	// A collection can share field names with a typed object. Leave collection traversal to the caller.
 	private SubmodelElementValue createTypedObject(DeserializationContext ctxt, JsonNode node) {
-		if (isTypeOfRangeValue(node)) {
-			// RangeValue uses primitive bounds. Jackson would silently turn null into zero.
-			if (node.get("min").isNull() || node.get("max").isNull())
-				throw new IllegalArgumentException("Range bounds cannot be null");
+		if (isTypeOfRangeValue(node))
 			return ctxt.readTreeAsValue(node, RangeValue.class);
-		}
 		if (isTypeOfFileBlobValue(node))
 			return ctxt.readTreeAsValue(node, FileBlobValue.class);
 		if (isTypeOfEntityValue(node))
