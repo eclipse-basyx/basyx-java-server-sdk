@@ -85,6 +85,10 @@ public class SubmodelElementValueDeserializationFactory {
 			return new SubmodelElementListValueDeserializationFactory(ctxt, node).create();
 
 		if (node.isObject()) {
+			// Partial statements and annotations need the same field checks at the root and in a list.
+			if (isTypeOfEntityValue(node) || isTypeOfAnnotatedRelationshipElementValue(node))
+				return createNested(ctxt, node);
+
 			SubmodelElementValue typed = createTypedObject(ctxt, node);
 			if (typed != null)
 				return typed;

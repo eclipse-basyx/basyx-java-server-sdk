@@ -725,6 +725,16 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		assertValuePatch(path, patch, HttpStatus.BAD_REQUEST, readValue(path));
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			{"entityType":null,"statements":[{"MaxRotationSpeed":5}]}
+			{"entityType":"SelfManagedEntity","statements":[{"MaxRotationSpeed":5}],"specificAssetIds":[{"serial":"s1","part":"part2"}]}
+			""")
+	public void rejectMalformedPartialEntityPatch(String patch) throws IOException, ParseException {
+		String path = SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_ENTITY_ID_SHORT;
+		assertValuePatch(path, patch, HttpStatus.BAD_REQUEST, readValue(path));
+	}
+
 	@Test
 	public void rejectInvalidExternalSubjectInEntityList() throws IOException, ParseException {
 		createCollection("""
