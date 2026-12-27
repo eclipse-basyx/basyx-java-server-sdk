@@ -44,6 +44,7 @@ import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.SubmodelElement
 import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.SubmodelElementIdShortPathParser;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.factory.SubmodelElementValueMapperFactory;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.ValueMapperUtil;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -329,7 +330,7 @@ public class MongoDbSubmodelOperations implements SubmodelOperations {
                 parents.add(target);
                 target = tokens.pop().getSubmodelElement(target);
             }
-            SubmodelElementValueMapperFactory.create(target).setValue(value);
+            ValueMapperUtil.setValue(target, value);
 
             // Match the revision of the same top-level element. Null also matches older documents
             // without a revision. Including the entire old value can exceed MongoDB's BSON size limit.

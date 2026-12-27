@@ -210,7 +210,13 @@ public class ValueMapperUtil {
 				.anyMatch(pair -> pair.getKey().isInstance(submodelElement) && pair.getValue().isInstance(submodelElementValue));
 	}
 
-	private static void setValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
+	/**
+	 * Applies a direct or nested ValueOnly update using the stored element to resolve ambiguous JSON shapes.
+	 *
+	 * @param submodelElement the element to update
+	 * @param submodelElementValue the supplied value
+	 */
+	public static void setValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
 		// The decoder reads [] and arrays of single-string objects as multilingual values.
 		// For a list, each object instead describes a collection member by idShort.
 		if (submodelElement instanceof SubmodelElementList && submodelElementValue instanceof MultiLanguagePropertyValue languages) {

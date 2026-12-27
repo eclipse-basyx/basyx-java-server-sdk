@@ -50,7 +50,6 @@ import org.eclipse.digitaltwin.basyx.http.pagination.Base64UrlEncodedCursor;
 import org.eclipse.digitaltwin.basyx.http.serialization.BaSyxHttpTestUtils;
 import org.eclipse.digitaltwin.basyx.submodelservice.DummySubmodelFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.SubmodelServiceHelper;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -414,6 +413,9 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 
 		String patch = "{\"Items\":[{\"Label\":\"New\"}], \"Title\":[{\"en\":\"Updated\"}]}";
 		assertCollectionPatch(patch, HttpStatus.NO_CONTENT, patch);
+
+		String items = "[{\"Label\":\"Changed\"}]";
+		assertValuePatch("Coll.Items", items, HttpStatus.NO_CONTENT, items);
 	}
 
 	@ParameterizedTest
@@ -547,17 +549,25 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 	}
 
 	private void assertCollectionPatch(String patch, HttpStatus status, String expected) throws IOException, ParseException {
-		try (CloseableHttpResponse response = writeSubmodelElementValue("Coll", patch)) {
+		assertValuePatch("Coll", patch, status, expected);
+	}
+
+	private void assertValuePatch(String path, String patch, HttpStatus status, String expected) throws IOException, ParseException {
+		try (CloseableHttpResponse response = writeSubmodelElementValue(path, patch)) {
 			assertEquals(status.value(), response.getCode());
 			if (status.isError())
 				BaSyxHttpTestUtils.assertJSONValueEquals(BaSyxHttpTestUtils.getResponseAsString(response), "/messages/0/code", Integer.toString(status.value()));
 		}
 
-		BaSyxHttpTestUtils.assertSameJSONContent(expected, readCollectionValue());
+		BaSyxHttpTestUtils.assertSameJSONContent(expected, readValue(path));
 	}
 
 	private String readCollectionValue() throws IOException, ParseException {
-		try (CloseableHttpResponse response = requestSubmodelElementValue("Coll")) {
+		return readValue("Coll");
+	}
+
+	private String readValue(String path) throws IOException, ParseException {
+		try (CloseableHttpResponse response = requestSubmodelElementValue(path)) {
 			assertEquals(HttpStatus.OK.value(), response.getCode());
 			return BaSyxHttpTestUtils.getResponseAsString(response);
 		}
@@ -574,17 +584,29 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		BaSyxHttpTestUtils.assertSameJSONContent(expectedValue, BaSyxHttpTestUtils.getResponseAsString(response));
 	}
 
-	@Disabled("Patch Endpoint for SubmodelElementList Values is disabled as it is not working.")
 	@Test
 	public void setSubmodelElementListValue() throws IOException, ParseException {
-		String expectedValue = getJSONValueAsString("value/setSubmodelElementListValue.json");
+		String patch = getJSONValueAsString("value/setSubmodelElementListValue.json");
+		assertValuePatch(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_SUBMODEL_ELEMENT_LIST_ID_SHORT, patch, HttpStatus.NO_CONTENT, patch);
+	}
 
-		CloseableHttpResponse writeResponse = writeSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_SUBMODEL_ELEMENT_LIST_ID_SHORT, expectedValue);
-		assertEquals(HttpStatus.NO_CONTENT.value(), writeResponse.getCode());
-
-		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_SUBMODEL_ELEMENT_LIST_ID_SHORT);
-
-		BaSyxHttpTestUtils.assertSameJSONContent(expectedValue, BaSyxHttpTestUtils.getResponseAsString(response));
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			Coll.CLst        | [7, 3]                 | NO_CONTENT  | [7, 3]
+			Coll.CLst        | [5]                    | NO_CONTENT  | [5, 2]
+			Coll.CLst        | []                     | NO_CONTENT  | [1, 2]
+			Coll.CLst        | [null, 6]              | NO_CONTENT  | [null, 6]
+			Coll.Rows        | [[], [6]]              | NO_CONTENT  | [[], [6, 5]]
+			Coll.Rows%5B0%5D | []                     | NO_CONTENT  | []
+			Coll.Rows%5B1%5D | [7]                    | NO_CONTENT  | [7, 5]
+			Coll.CLst        | [3, 4, 5]              | NOT_FOUND   | [1, 2]
+			Coll.CLst        | [3, {"min":1,"max":2}] | BAD_REQUEST | [1, 2]
+			Coll.CLst        | 5                      | BAD_REQUEST | [1, 2]
+			Coll.Rows        | [null]                 | BAD_REQUEST | [[], [4, 5]]
+			""")
+	public void patchDirectListValue(String path, String patch, HttpStatus status, String expected) throws IOException, ParseException {
+		createCollection(getJSONValueAsString("CollectionWithLists.json"));
+		assertValuePatch(path, patch, status, expected);
 	}
 
 	@Test

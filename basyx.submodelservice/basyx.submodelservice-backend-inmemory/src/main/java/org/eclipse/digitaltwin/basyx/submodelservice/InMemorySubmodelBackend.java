@@ -39,6 +39,7 @@ import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.HierarchicalSub
 import org.eclipse.digitaltwin.basyx.submodelservice.pathparsing.SubmodelElementIdShortHelper;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.factory.SubmodelElementValueMapperFactory;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.ValueMapperUtil;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
@@ -101,14 +102,13 @@ public class InMemorySubmodelBackend extends InMemoryCrudRepository<Submodel> im
         return SubmodelElementValueMapperFactory.create(getSubmodelElement(submodelId, idShort)).getValue();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public synchronized void setSubmodelElementValue(String submodelId, String idShort, SubmodelElementValue value) throws ElementDoesNotExistException {
         SubmodelElement submodelElement = getSubmodelElement(submodelId, idShort);
 
         // Apply to a copy first, so that a value rejected part-way leaves the stored element unchanged
-        SubmodelElementValueMapperFactory.create(DeepCopyUtil.deepCopy(submodelElement, SubmodelElement.class, submodelElement.getIdShort())).setValue(value);
-        SubmodelElementValueMapperFactory.create(submodelElement).setValue(value);
+        ValueMapperUtil.setValue(DeepCopyUtil.deepCopy(submodelElement, SubmodelElement.class, submodelElement.getIdShort()), value);
+        ValueMapperUtil.setValue(submodelElement, value);
     }
 
     @Override

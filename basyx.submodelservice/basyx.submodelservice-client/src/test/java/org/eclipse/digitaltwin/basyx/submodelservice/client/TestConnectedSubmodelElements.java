@@ -30,7 +30,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.AasSubmodelElements;
 import org.eclipse.digitaltwin.aas4j.v3.model.AnnotatedRelationshipElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
@@ -84,16 +86,15 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.RelationshipElementValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.AnnotatedRelationshipElementValueMapper;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.BasicEventValueMapper;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.BlobValueMapper;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.RelationshipElementValueMapper;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.SubmodelElementCollectionValueMapper;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.SubmodelElementListValueMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -389,15 +390,20 @@ public class TestConnectedSubmodelElements {
 		assertEquals(1, submodelElementList.getValue().getSubmodelElementValues().size());
 	}
 
-	@Disabled("Patch Endpoint for SubmodelElementList Values is disabled as it is not working.")
 	@Test
 	public void setSubmodelElementListValue() {
-		DefaultSubmodelElementList submodelElementList = getDefaultSubmodelElementList();
-		ConnectedSubmodelElementList connectedSubmodelElementList = getConnectedSubmodelElementList(submodelElementList);
-		submodelElementList.getValue().add(getDefaultProperty());
-		SubmodelElementListValueMapper valueMapper = new SubmodelElementListValueMapper(submodelElementList);
-		connectedSubmodelElementList.setValue(valueMapper.getValue());
-		assertEquals(2, connectedSubmodelElementList.getValue().getSubmodelElementValues().size());
+		var list = new DefaultSubmodelElementList.Builder().idShort(SUBMODEL_ELEMENT_ID_SHORT)
+				.typeValueListElement(AasSubmodelElements.PROPERTY).valueTypeListElement(DataTypeDefXsd.STRING)
+				.value(new DefaultProperty.Builder().valueType(DataTypeDefXsd.STRING).value("first").build())
+				.value(new DefaultProperty.Builder().valueType(DataTypeDefXsd.STRING).value("second").build()).build();
+		ConnectedSubmodelElementList connected = getConnectedSubmodelElementList(list);
+
+		connected.setValue(new SubmodelElementListValue(List.of(new PropertyValue("changed"))));
+
+		assertEquals(List.of(new PropertyValue("changed"), new PropertyValue("second")), connected.getValue().getSubmodelElementValues());
+
+		connected.setValue(new SubmodelElementListValue(List.of(new PropertyValue(null))));
+		assertEquals(List.of(new PropertyValue(null), new PropertyValue("second")), connected.getValue().getSubmodelElementValues());
 	}
 
 	@Test
