@@ -30,6 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.eclipse.digitaltwin.aas4j.v3.model.*;
 import org.eclipse.digitaltwin.basyx.core.exceptions.ConcurrentUpdateException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.ElementDoesNotExistException;
@@ -65,6 +66,7 @@ public class MongoDbSubmodelOperations implements SubmodelOperations {
 
     private static final String SUBMODEL_ELEMENTS_KEY = "submodelElements";
 
+    private static final String VALUE_REVISION = "_basyxValueRevision";
     private static final int MAX_PATCH_ATTEMPTS = 3;
 
     private final MongoOperations mongoOperations;
@@ -329,16 +331,29 @@ public class MongoDbSubmodelOperations implements SubmodelOperations {
             }
             SubmodelElementValueMapperFactory.create(target).setValue(value);
 
-            // Match the original BSON atomically, including siblings omitted from a partial PATCH.
-            // A concurrent write invalidates the snapshot, so reapply the patch to a fresh copy.
-            Query query = new Query(Criteria.where("_id").is(submodelId).and(SUBMODEL_ELEMENTS_KEY).is(snapshot));
-            MongoFilterResult filter = MongoFilterBuilder.parse(smeIdShort, parents);
-            Update update = new Update().set(filter.key(), target);
-            filter.filters().forEach(update::filterArray);
+            // Match the revision of the same top-level element. Null also matches older documents
+            // without a revision. Including the entire old value can exceed MongoDB's BSON size limit.
+            Criteria current = Criteria.where("idShort").is(rootId).and(VALUE_REVISION).is(snapshot.get(VALUE_REVISION));
+            Query query = new Query(Criteria.where("_id").is(submodelId).and(SUBMODEL_ELEMENTS_KEY).elemMatch(current));
+            Update update = valueUpdate(smeIdShort, parents, target);
             if (mongoOperations.updateFirst(query, update, collectionName).getMatchedCount() != 0)
                 return;
         }
         throw new ConcurrentUpdateException(smeIdShort);
+    }
+
+    private Update valueUpdate(String path, List<SubmodelElement> parents, SubmodelElement target) {
+        ObjectId revision = new ObjectId();
+        if (parents.isEmpty()) {
+            Document replacement = new Document();
+            mongoOperations.getConverter().write(target, replacement);
+            return new Update().set(SUBMODEL_ELEMENTS_KEY + ".$", replacement.append(VALUE_REVISION, revision));
+        }
+
+        MongoFilterResult filter = MongoFilterBuilder.parse(path, parents);
+        Update update = new Update().set(filter.key(), target).set(MongoFilterBuilder.ROOT_ELEMENT_KEY + "." + VALUE_REVISION, revision);
+        filter.filters().forEach(update::filterArray);
+        return update;
     }
 
     private boolean existsSubmodel(String submodelId) {

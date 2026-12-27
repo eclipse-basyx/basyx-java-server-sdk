@@ -41,9 +41,14 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonDeserializer;
+import org.eclipse.digitaltwin.aas4j.v3.model.AasSubmodelElements;
+import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.eclipse.digitaltwin.basyx.common.mongocore.MongoDBUtilities;
 import org.eclipse.digitaltwin.basyx.core.exceptions.ConcurrentUpdateException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.ElementDoesNotExistException;
@@ -99,6 +104,22 @@ public class TestMongoDBSubmodelService extends SubmodelServiceSuite {
 		String json = new ClassPathResource("CollectionWithLists.json").getContentAsString(StandardCharsets.UTF_8);
 		submodel.getSubmodelElements().add(new JsonDeserializer().read(json, SubmodelElement.class));
 		return submodel;
+	}
+
+	@Test
+	public void patchLargeListWithoutSendingTheOldValueInTheWriteFilter() {
+		// Each version fits in a MongoDB document, but sending both in one update exceeds 16 MiB.
+		String text = "a".repeat(9 * 1024 * 1024);
+		var property = new DefaultProperty.Builder().valueType(DataTypeDefXsd.STRING).value(text).build();
+		var items = new DefaultSubmodelElementList.Builder().idShort("Items").typeValueListElement(AasSubmodelElements.PROPERTY)
+				.valueTypeListElement(DataTypeDefXsd.STRING).value(List.of(property)).build();
+		Submodel submodel = DummySubmodelFactory.createTechnicalDataSubmodel();
+		submodel.getSubmodelElements().add(new DefaultSubmodelElementCollection.Builder().idShort("Coll").value(List.of(items)).build());
+		SubmodelService service = getSubmodelService(submodel);
+
+		var list = new SubmodelElementListValue(List.of(new PropertyValue("b" + text)));
+		service.setSubmodelElementValue("Coll", new SubmodelElementCollectionValue(Map.of("Items", list)));
+		assertEquals('b', ((Property) service.getSubmodelElement("Coll.Items[0]")).getValue().charAt(0));
 	}
 
 	@Test
