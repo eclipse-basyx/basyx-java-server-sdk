@@ -49,7 +49,7 @@ public class SubmodelElementListValueMapper implements ValueMapper<SubmodelEleme
 
 	@Override
 	public void setValue(SubmodelElementListValue submodelElementListValue) {
-		ValueMapperUtil.setValueOfSubmodelElementWithSubmodelElementValue(submodelElementList.getValue(), submodelElementListValue.getSubmodelElementValues());
+		ValueMapperUtil.setListValues(submodelElementList.getValue(), submodelElementListValue);
 	}
 	
 }

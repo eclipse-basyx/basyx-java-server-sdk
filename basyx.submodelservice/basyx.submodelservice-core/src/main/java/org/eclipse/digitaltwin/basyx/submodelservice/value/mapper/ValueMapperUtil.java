@@ -167,11 +167,19 @@ public class ValueMapperUtil {
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithSubmodelElementValue(List<SubmodelElement> submodelElements, List<SubmodelElementValue> submodelElementValues) {
-		if (submodelElementValues.size() > submodelElements.size())
-			throw new ElementDoesNotExistException("[" + submodelElements.size() + "]");
+		setListValues(submodelElements, new SubmodelElementListValue(submodelElementValues));
+	}
 
-		for (int i = 0; i < submodelElementValues.size(); i++)
-			setValue(submodelElements.get(i), submodelElementValues.get(i));
+	static void setListValues(List<SubmodelElement> elements, SubmodelElementListValue list) {
+		List<SubmodelElementValue> values = list.getSubmodelElementValues();
+		if (values.size() > elements.size())
+			throw new ElementDoesNotExistException("[" + elements.size() + "]");
+
+		for (int i = 0; i < values.size(); i++) {
+			SubmodelElement target = elements.get(i);
+			SubmodelElementValue item = values.get(i);
+			setValue(target, target instanceof SubmodelElementCollection ? list.originalValueOf(item) : item);
+		}
 	}
 	
 	/**
@@ -203,9 +211,6 @@ public class ValueMapperUtil {
 					.collect(Collectors.toList());
 			submodelElementValue = new SubmodelElementListValue(items);
 		}
-
-		if (submodelElement instanceof SubmodelElementCollection && submodelElementValue instanceof RangeValue.ListItem range)
-			submodelElementValue = range.asCollectionValue();
 
 		if (!isRelatedToSubmodelElement(submodelElement, submodelElementValue))
 			throw new IllegalArgumentException("Incompatible value for " + submodelElement.getClass().getSimpleName());

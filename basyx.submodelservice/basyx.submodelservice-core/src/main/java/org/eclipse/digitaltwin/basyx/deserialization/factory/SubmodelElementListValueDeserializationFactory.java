@@ -26,12 +26,13 @@
 
 package org.eclipse.digitaltwin.basyx.deserialization.factory;
 
-import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfRangeValue;
+import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementCollectionValue;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
-import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
@@ -64,25 +65,26 @@ public class SubmodelElementListValueDeserializationFactory {
 	 * 
 	 */
 	public SubmodelElementListValue create() throws JacksonException {
-		List<SubmodelElementValue> submodelElementValues = new ArrayList<>();
+		List<SubmodelElementValue> values = new ArrayList<>();
+		Map<SubmodelElementValue, SubmodelElementCollectionValue> originalFields = new IdentityHashMap<>();
+		SubmodelElementValueDeserializationFactory factory = new SubmodelElementValueDeserializationFactory();
 
-		// Not ctxt.readTreeAsValue: it would read the numbers again without their text as sent
-		for (JsonNode element : node)
-			submodelElementValues.add(decodeItem(element));
-		
-		return new SubmodelElementListValue(submodelElementValues);
-	}
-
-	private SubmodelElementValue decodeItem(JsonNode element) {
-		if (!isTypeOfRangeValue(element))
-			return new SubmodelElementValueDeserializationFactory().create(ctxt, element);
-
-		SubmodelElementCollectionValue fields = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
-		try {
-			return new RangeValue.ListItem(ctxt.readTreeAsValue(element, RangeValue.class), fields);
-		} catch (JacksonException e) {
-			// Collection members can hold values that are not integer range bounds.
-			return fields;
+		// A partial collection can have the same field names as a Range, File or relationship.
+		// Keep the typed value for SDK callers and the original fields for collection targets.
+		for (JsonNode element : node) {
+			SubmodelElementValue item;
+			try {
+				item = factory.create(ctxt, element);
+			} catch (JacksonException e) {
+				if (!isTypeOfSubmodelElementCollectionValue(element))
+					throw e;
+				item = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
+			}
+			if (!(item instanceof SubmodelElementCollectionValue) && isTypeOfSubmodelElementCollectionValue(element))
+				originalFields.put(item, new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create());
+			values.add(item);
 		}
+
+		return new SubmodelElementListValue(values, originalFields);
 	}
 }

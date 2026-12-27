@@ -1,0 +1,66 @@
+/*******************************************************************************
+ * Copyright (C) 2026 the Eclipse BaSyx Authors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining
+ * a copy of this software and associated documentation files (the
+ * "Software"), to deal in the Software without restriction, including
+ * without limitation the rights to use, copy, modify, merge, publish,
+ * distribute, sublicense, and/or sell copies of the Software, and to
+ * permit persons to whom the Software is furnished to do so, subject to
+ * the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+ * NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+ * LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+ * OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ * WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ *
+ * SPDX-License-Identifier: MIT
+ ******************************************************************************/
+
+package org.eclipse.digitaltwin.basyx.submodelservice.client;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+
+import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelSpecificJsonMapperFactory;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceElementValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
+import org.junit.jupiter.api.Test;
+
+class TestSubmodelSpecificJsonMapper {
+
+	@Test
+	void roundTripListEntriesWithRangeFields() {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = """
+				{"Items":[{"min":5.5,"max":6.25}], "Ranges":[{"min":5,"max":6}]}
+				""";
+		var collection = (SubmodelElementCollectionValue) mapper.readValue(json, SubmodelElementValue.class);
+		var ranges = (SubmodelElementListValue) collection.getValue().get("Ranges");
+
+		assertInstanceOf(RangeValue.class, ranges.getSubmodelElementValues().get(0));
+		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(collection)));
+	}
+
+	@Test
+	void serializeEditedReferenceListEntry() {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = """
+				[{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:old"}]}]
+				""";
+		var list = (SubmodelElementListValue) mapper.readValue(json, SubmodelElementValue.class);
+		var item = (ReferenceElementValue) list.getSubmodelElementValues().get(0);
+		item.getReferenceValue().getKeys().get(0).setValue("urn:new");
+
+		assertEquals(mapper.readTree(json.replace("urn:old", "urn:new")), mapper.readTree(mapper.writeValueAsString(list)));
+	}
+}

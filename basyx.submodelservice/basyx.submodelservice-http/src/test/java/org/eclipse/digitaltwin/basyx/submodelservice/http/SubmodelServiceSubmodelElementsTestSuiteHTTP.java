@@ -439,6 +439,30 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 	}
 
 	@ParameterizedTest
+	@CsvSource({ "contentType, value", "first, second" })
+	public void patchListEntryWithAmbiguousFieldNames(String first, String second) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[
+							{"modelType":"Property", "idShort":"%s", "valueType":"xs:string", "value":"old"},
+							{"modelType":"Property", "idShort":"%s", "valueType":"xs:string", "value":"old"},
+							{"modelType":"Property", "idShort":"Unit", "valueType":"xs:string", "value":"bar"}
+						]}
+					]}
+				]}
+				""".formatted(first, second));
+
+		String patch = """
+				{"Items":[{"%s":"a","%s":"b"}]}
+				""".formatted(first, second);
+		String expected = """
+				{"Items":[{"%s":"a","%s":"b","Unit":"bar"}]}
+				""".formatted(first, second);
+		assertCollectionPatch(patch, HttpStatus.NO_CONTENT, expected);
+	}
+
+	@ParameterizedTest
 	@CsvSource({ "RelationshipElement, setAnnotatedRelationshipElementValue.json", "AnnotatedRelationshipElement, setRelationshipElementValue.json" })
 	public void rejectMismatchedRelationshipListEntry(String type, String valueFile) throws IOException, ParseException {
 		createCollection("""

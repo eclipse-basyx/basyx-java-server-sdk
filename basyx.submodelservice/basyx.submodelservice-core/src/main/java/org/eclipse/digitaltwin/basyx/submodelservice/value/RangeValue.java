@@ -53,21 +53,4 @@ public class RangeValue implements SubmodelElementValue {
 	public int getMax() {
 		return max;
 	}
-
-	/**
-	 * A JSON list item with min and max can also be a collection patch. Keep
-	 * the original fields because the integer bounds can lose precision.
-	 */
-	public static final class ListItem extends RangeValue {
-		private final SubmodelElementCollectionValue fields;
-
-		public ListItem(RangeValue range, SubmodelElementCollectionValue fields) {
-			super(range.getMin(), range.getMax());
-			this.fields = fields;
-		}
-
-		public SubmodelElementCollectionValue asCollectionValue() {
-			return fields;
-		}
-	}
 }

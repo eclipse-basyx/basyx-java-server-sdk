@@ -27,6 +27,7 @@
 package org.eclipse.digitaltwin.basyx.submodelservice.value;
 
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
 
@@ -38,6 +39,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
  */
 public class SubmodelElementListValue implements SubmodelElementValue {
 	private List<SubmodelElementValue> submodelElementValues;
+	private Map<SubmodelElementValue, SubmodelElementCollectionValue> originalFields = Map.of();
 	
 	@SuppressWarnings("unused")
 	private SubmodelElementListValue() {
@@ -46,6 +48,17 @@ public class SubmodelElementListValue implements SubmodelElementValue {
 
 	public SubmodelElementListValue(List<SubmodelElementValue> submodelElementValues) {
 		this.submodelElementValues = submodelElementValues;
+	}
+
+	public SubmodelElementListValue(List<SubmodelElementValue> values, Map<SubmodelElementValue, SubmodelElementCollectionValue> originalFields) {
+		this(values);
+		this.originalFields = originalFields;
+	}
+
+	/** Preserve the JSON fields when the inferred type may have coerced their values. */
+	public SubmodelElementValue originalValueOf(SubmodelElementValue item) {
+		SubmodelElementCollectionValue fields = originalFields.get(item);
+		return fields == null ? item : fields;
 	}
 
 	public List<SubmodelElementValue> getSubmodelElementValues() {
