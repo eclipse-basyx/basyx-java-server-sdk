@@ -79,19 +79,19 @@ class TestSubmodelSpecificJsonMapper {
 		}
 	}
 
+	private static class ChildReader extends ValueOnlyJsonDeserializer {
+		int calls;
+
+		@Override
+		public ValueOnly deserialize(JsonParser parser, DeserializationContext context) {
+			calls++;
+			return super.deserialize(parser, context);
+		}
+	}
+
 	@Test
 	void checkEntityTypeBeforeReadingNestedStatements() {
-		class StatementReader extends ValueOnlyJsonDeserializer {
-			int calls;
-
-			@Override
-			public ValueOnly deserialize(JsonParser parser, DeserializationContext context) {
-				calls++;
-				return super.deserialize(parser, context);
-			}
-		}
-
-		var reader = new StatementReader();
+		var reader = new ChildReader();
 		var module = new SimpleModule().addDeserializer(ValueOnly.class, reader);
 		var mapper = new SubmodelSpecificJsonMapperFactory().create().rebuild().addModule(module).build();
 		String json = "[1]";
@@ -105,6 +105,39 @@ class TestSubmodelSpecificJsonMapper {
 		assertEquals(0, reader.calls);
 		mapper.readValue(json.replace("VendorType", "CoManagedEntity"), SubmodelElementValue.class);
 		assertEquals(7, reader.calls);
+	}
+
+	@Test
+	void decodeNestedAnnotationsOncePerLevel() {
+		var reader = new ChildReader();
+		var module = new SimpleModule().addDeserializer(ValueOnly.class, reader);
+		var mapper = new SubmodelSpecificJsonMapperFactory().create().rebuild().addModule(module).build();
+		String reference = """
+				{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:test"}]}
+				""";
+		String json = "[1]";
+		for (int i = 0; i < 7; i++)
+			json = """
+					[{"annotation":[{"Items":%s}],"first":%s,"second":%s}]
+					""".formatted(json, reference, reference);
+
+		var list = mapper.readValue(json, SubmodelElementValue.class);
+		assertEquals(7, reader.calls);
+		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(list)));
+	}
+
+	@Test
+	void preserveCollectionFieldsAlongsideEntityFields() {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = """
+				[{"entityType":"CoManagedEntity","statements":[],"Units":[4,5]}]
+				""";
+		var list = (SubmodelElementListValue) mapper.readValue(json, SubmodelElementValue.class);
+		var item = assertInstanceOf(SubmodelElementCollectionValue.class, list.getSubmodelElementValues().get(0));
+		var units = (SubmodelElementListValue) item.getValue().get("Units");
+		units.getSubmodelElementValues().set(0, mapper.readValue("6", SubmodelElementValue.class));
+
+		assertEquals(mapper.readTree(json.replace("[4,5]", "[6,5]")), mapper.readTree(mapper.writeValueAsString(list)));
 	}
 
 	@Test

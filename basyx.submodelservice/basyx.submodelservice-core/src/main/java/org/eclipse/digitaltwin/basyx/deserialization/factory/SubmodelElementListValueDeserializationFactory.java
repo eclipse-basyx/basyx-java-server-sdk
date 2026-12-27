@@ -26,6 +26,7 @@
 
 package org.eclipse.digitaltwin.basyx.deserialization.factory;
 
+import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfAnnotatedRelationshipElementValue;
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfEntityValue;
 import static org.eclipse.digitaltwin.basyx.deserialization.util.SubmodelElementValueDeserializationUtil.isTypeOfSubmodelElementCollectionValue;
 
@@ -33,6 +34,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
@@ -49,6 +51,7 @@ import tools.jackson.databind.DeserializationContext;
  *
  */
 public class SubmodelElementListValueDeserializationFactory {
+	private static final Set<String> ENTITY_FIELDS = Set.of("entityType", "statements", "globalAssetId", "specificAssetIds");
 	
 	private DeserializationContext ctxt;
 	private JsonNode node;
@@ -73,21 +76,7 @@ public class SubmodelElementListValueDeserializationFactory {
 		// A partial collection can have the same field names as a Range, File or relationship.
 		// Keep the typed value for SDK callers and the original fields for collection targets.
 		for (JsonNode element : node) {
-			if (element.has("statements") && isTypeOfEntityValue(element)) {
-				if (!hasEntityStatements(element.get("statements"))) {
-					values.add(new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create());
-					continue;
-				}
-				element = withStatementsLast(element);
-			}
-			SubmodelElementValue item;
-			try {
-				item = factory.create(ctxt, element);
-			} catch (JacksonException e) {
-				if (!isTypeOfSubmodelElementCollectionValue(element))
-					throw e;
-				item = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
-			}
+			SubmodelElementValue item = decodeItem(factory, element);
 			if (!(item instanceof SubmodelElementCollectionValue) && isTypeOfSubmodelElementCollectionValue(element))
 				originalFields.put(item, new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create(item));
 			values.add(item);
@@ -96,22 +85,46 @@ public class SubmodelElementListValueDeserializationFactory {
 		return new SubmodelElementListValue(values, originalFields);
 	}
 
-	// Validate the metadata before reading any nested statements. Otherwise a rejected
-	// Entity type makes the collection fallback decode the whole subtree a second time.
-	private JsonNode withStatementsLast(JsonNode element) {
+	private SubmodelElementValue decodeItem(SubmodelElementValueDeserializationFactory factory, JsonNode element) {
+		String children = null;
+		if (element.has("statements") && isTypeOfEntityValue(element)) {
+			if (!ENTITY_FIELDS.containsAll(element.propertyNames()))
+				return new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
+			children = "statements";
+		} else if (element.has("annotation") && isTypeOfAnnotatedRelationshipElementValue(element)) {
+			children = "annotation";
+		}
+
+		if (children != null) {
+			if (!hasNamedValues(element.get(children)))
+				return new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
+			element = withChildrenLast(element, children);
+		}
+
+		try {
+			return factory.create(ctxt, element);
+		} catch (JacksonException e) {
+			if (!isTypeOfSubmodelElementCollectionValue(element))
+				throw e;
+			return new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
+		}
+	}
+
+	// Check metadata first so a rejected type does not cause a second traversal of nested values.
+	private JsonNode withChildrenLast(JsonNode element, String children) {
 		var ordered = ctxt.getNodeFactory().objectNode();
 		for (var field : element.properties())
-			if (!field.getKey().equals("statements"))
+			if (!field.getKey().equals(children))
 				ordered.set(field.getKey(), field.getValue());
-		ordered.set("statements", element.get("statements"));
+		ordered.set(children, element.get(children));
 		return ordered;
 	}
 
-	private static boolean hasEntityStatements(JsonNode statements) {
-		if (!statements.isArray())
+	private static boolean hasNamedValues(JsonNode children) {
+		if (!children.isArray())
 			return false;
-		for (JsonNode statement : statements)
-			if (!statement.isObject() || statement.size() != 1)
+		for (JsonNode child : children)
+			if (!child.isObject() || child.size() != 1)
 				return false;
 		return true;
 	}

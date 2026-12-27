@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
@@ -75,20 +76,23 @@ public class SubmodelElementCollectionValueDeserializationFactory {
 		Map<String, SubmodelElementValue> fields = new HashMap<>();
 		var factory = new SubmodelElementValueDeserializationFactory();
 		for (Map.Entry<String, JsonNode> entry : node.properties()) {
+			String key = entry.getKey();
 			JsonNode field = entry.getValue();
-			if (typedItem instanceof EntityValue entity && entry.getKey().equals("statements") && !isTypeOfMultiLanguagePropertyValue(field))
-				fields.put(entry.getKey(), statementValues(entity));
+			if (typedItem instanceof EntityValue entity && key.equals("statements") && !isTypeOfMultiLanguagePropertyValue(field))
+				fields.put(key, namedValues(entity.getStatements()));
+			else if (typedItem instanceof AnnotatedRelationshipElementValue relationship && key.equals("annotation") && !isTypeOfMultiLanguagePropertyValue(field))
+				fields.put(key, namedValues(relationship.getAnnotation()));
 			else
-				fields.put(entry.getKey(), factory.create(ctxt, field));
+				fields.put(key, factory.create(ctxt, field));
 		}
 		return new SubmodelElementCollectionValue(fields);
 	}
 
-	// Re-decoding Entity statements for the collection view doubles the work at each nested list.
-	private static SubmodelElementListValue statementValues(EntityValue entity) {
+	// Re-decoding statements or annotations for the collection view doubles the work at each level.
+	private static SubmodelElementListValue namedValues(List<ValueOnly> children) {
 		List<SubmodelElementValue> values = new ArrayList<>();
-		for (ValueOnly statement : entity.getStatements())
-			values.add(new SubmodelElementCollectionValue(Map.of(statement.getIdShort(), statement.getSubmodelElementValue())));
+		for (ValueOnly child : children)
+			values.add(new SubmodelElementCollectionValue(Map.of(child.getIdShort(), child.getSubmodelElementValue())));
 		return new SubmodelElementListValue(values);
 	}
 }
