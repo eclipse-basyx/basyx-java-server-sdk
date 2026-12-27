@@ -28,6 +28,7 @@ package org.eclipse.digitaltwin.basyx.submodelservice.client;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.eclipse.digitaltwin.basyx.deserialization.ValueOnlyJsonDeserializer;
 import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelSpecificJsonMapperFactory;
@@ -40,6 +41,7 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
 import org.junit.jupiter.api.Test;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.module.SimpleModule;
@@ -124,6 +126,24 @@ class TestSubmodelSpecificJsonMapper {
 		var list = mapper.readValue(json, SubmodelElementValue.class);
 		assertEquals(7, reader.calls);
 		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(list)));
+	}
+
+	@Test
+	void aRejectedChildDoesNotRestartItsParentDecoders() {
+		var reader = new ChildReader();
+		var module = new SimpleModule().addDeserializer(ValueOnly.class, reader);
+		var mapper = new SubmodelSpecificJsonMapperFactory().create().rebuild().addModule(module).build();
+		String json = """
+				{"first":"a","second":"b"}
+				""";
+		for (int i = 0; i < 6; i++)
+			json = """
+					[{"entityType":"CoManagedEntity","statements":[{"Items":%s}]}]
+					""".formatted(json);
+
+		String payload = json;
+		assertThrows(JacksonException.class, () -> mapper.readValue(payload, SubmodelElementValue.class));
+		assertEquals(6, reader.calls);
 	}
 
 	@Test

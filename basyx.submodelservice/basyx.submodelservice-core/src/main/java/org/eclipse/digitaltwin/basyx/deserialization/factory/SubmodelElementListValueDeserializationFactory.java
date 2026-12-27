@@ -36,9 +36,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.DeserializationContext;
@@ -76,48 +80,60 @@ public class SubmodelElementListValueDeserializationFactory {
 		// A partial collection can have the same field names as a Range, File or relationship.
 		// Keep the typed value for SDK callers and the original fields for collection targets.
 		for (JsonNode element : node) {
-			SubmodelElementValue item = decodeItem(factory, element);
-			if (!(item instanceof SubmodelElementCollectionValue) && isTypeOfSubmodelElementCollectionValue(element))
-				originalFields.put(item, new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create(item));
-			values.add(item);
+			if (!isTypeOfSubmodelElementCollectionValue(element)) {
+				values.add(factory.create(ctxt, element));
+				continue;
+			}
+
+			SubmodelElementValue typed = tryTypedItem(factory, element);
+			var fields = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create(typed);
+			if (typed != null)
+				originalFields.put(typed, fields);
+			values.add(typed == null ? fields : typed);
 		}
 
 		return new SubmodelElementListValue(values, originalFields);
 	}
 
-	private SubmodelElementValue decodeItem(SubmodelElementValueDeserializationFactory factory, JsonNode element) {
+	private SubmodelElementValue tryTypedItem(SubmodelElementValueDeserializationFactory factory, JsonNode element) {
 		String children = null;
-		if (element.has("statements") && isTypeOfEntityValue(element)) {
+		if (isTypeOfEntityValue(element)) {
 			if (!ENTITY_FIELDS.containsAll(element.propertyNames()))
-				return new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
+				return null;
 			children = "statements";
-		} else if (element.has("annotation") && isTypeOfAnnotatedRelationshipElementValue(element)) {
+		} else if (isTypeOfAnnotatedRelationshipElementValue(element)) {
 			children = "annotation";
 		}
 
+		// Only metadata can disambiguate the item. Never retry a failed child as its parent collection.
+		JsonNode metadata = element;
 		if (children != null) {
 			if (!hasNamedValues(element.get(children)))
-				return new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
-			element = withChildrenLast(element, children);
+				return null;
+			var copy = ctxt.getNodeFactory().objectNode();
+			for (var field : element.properties())
+				copy.set(field.getKey(), field.getValue());
+			copy.putArray(children);
+			metadata = copy;
 		}
 
+		SubmodelElementValue typed;
 		try {
-			return factory.create(ctxt, element);
-		} catch (JacksonException e) {
-			if (!isTypeOfSubmodelElementCollectionValue(element))
-				throw e;
-			return new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create();
+			typed = factory.createTypedObject(ctxt, metadata);
+		} catch (JacksonException invalidMetadata) {
+			return null;
 		}
+
+		if (typed instanceof EntityValue entity)
+			readChildren(element.get("statements"), entity.getStatements());
+		else if (typed instanceof AnnotatedRelationshipElementValue relationship)
+			readChildren(element.get("annotation"), relationship.getAnnotation());
+		return typed;
 	}
 
-	// Check metadata first so a rejected type does not cause a second traversal of nested values.
-	private JsonNode withChildrenLast(JsonNode element, String children) {
-		var ordered = ctxt.getNodeFactory().objectNode();
-		for (var field : element.properties())
-			if (!field.getKey().equals(children))
-				ordered.set(field.getKey(), field.getValue());
-		ordered.set(children, element.get(children));
-		return ordered;
+	private void readChildren(JsonNode children, List<ValueOnly> values) {
+		for (JsonNode child : children)
+			values.add(ctxt.readTreeAsValue(child, ValueOnly.class));
 	}
 
 	private static boolean hasNamedValues(JsonNode children) {

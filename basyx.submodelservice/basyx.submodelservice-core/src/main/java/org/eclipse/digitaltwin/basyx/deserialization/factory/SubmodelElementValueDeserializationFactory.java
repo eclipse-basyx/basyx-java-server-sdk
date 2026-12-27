@@ -73,31 +73,40 @@ public class SubmodelElementValueDeserializationFactory {
 	 * @throws SubmodelElementValueDeserializationException
 	 */
 	public SubmodelElementValue create(DeserializationContext ctxt, JsonNode node) throws JacksonException {
-		if (isTypeOfRangeValue(node)) {
-			return ctxt.readTreeAsValue(node, RangeValue.class);
-		} else if (isTypeOfMultiLanguagePropertyValue(node)) {
-			return new MultiLanguagePropertyValueDeserializationFactory(node).create();
-		} else if (isTypeOfFileBlobValue(node)) {
-			return ctxt.readTreeAsValue(node, FileBlobValue.class);
-		} else if (isTypeOfPropertyValue(node)) {
+		if (isTypeOfPropertyValue(node))
 			return createPropertyValue(node);
-		} else if (isTypeOfEntityValue(node)) {
-			return ctxt.readTreeAsValue(node, EntityValue.class);
-		} else if (isTypeOfReferenceElementValue(node)) {
-			return new ReferenceElementValue(ctxt.readTreeAsValue(node, ReferenceValue.class));
-		} else if (isTypeOfRelationshipElementValue(node)) {
-			return ctxt.readTreeAsValue(node, RelationshipElementValue.class);
-		} else if (isTypeOfAnnotatedRelationshipElementValue(node)) {
-			return ctxt.readTreeAsValue(node, AnnotatedRelationshipElementValue.class);
-		} else if (isTypeOfBasicEventValue(node)) {
-			return ctxt.readTreeAsValue(node, BasicEventValue.class);
-		} else if (isTypeOfSubmodelElementListValue(node)) {
+		if (isTypeOfMultiLanguagePropertyValue(node))
+			return new MultiLanguagePropertyValueDeserializationFactory(node).create();
+		if (isTypeOfSubmodelElementListValue(node))
 			return new SubmodelElementListValueDeserializationFactory(ctxt, node).create();
-		} else if (isTypeOfSubmodelElementCollectionValue(node)) {
-			return new SubmodelElementCollectionValueDeserializationFactory(ctxt, node).create();
-		}
 
+		if (node.isObject()) {
+			SubmodelElementValue typed = createTypedObject(ctxt, node);
+			if (typed != null)
+				return typed;
+			if (isTypeOfSubmodelElementCollectionValue(node))
+				return new SubmodelElementCollectionValueDeserializationFactory(ctxt, node).create();
+		}
 		throw new SubmodelElementValueDeserializationException();
+	}
+
+	// A collection can share field names with a typed object. Leave collection traversal to the caller.
+	SubmodelElementValue createTypedObject(DeserializationContext ctxt, JsonNode node) {
+		if (isTypeOfRangeValue(node))
+			return ctxt.readTreeAsValue(node, RangeValue.class);
+		if (isTypeOfFileBlobValue(node))
+			return ctxt.readTreeAsValue(node, FileBlobValue.class);
+		if (isTypeOfEntityValue(node))
+			return ctxt.readTreeAsValue(node, EntityValue.class);
+		if (isTypeOfReferenceElementValue(node))
+			return new ReferenceElementValue(ctxt.readTreeAsValue(node, ReferenceValue.class));
+		if (isTypeOfRelationshipElementValue(node))
+			return ctxt.readTreeAsValue(node, RelationshipElementValue.class);
+		if (isTypeOfAnnotatedRelationshipElementValue(node))
+			return ctxt.readTreeAsValue(node, AnnotatedRelationshipElementValue.class);
+		if (isTypeOfBasicEventValue(node))
+			return ctxt.readTreeAsValue(node, BasicEventValue.class);
+		return null;
 	}
 
 	private static PropertyValue createPropertyValue(JsonNode node) {
