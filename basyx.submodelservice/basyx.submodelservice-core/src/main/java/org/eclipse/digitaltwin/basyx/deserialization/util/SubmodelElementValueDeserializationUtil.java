@@ -253,7 +253,7 @@ public class SubmodelElementValueDeserializationUtil {
 	
 	private static boolean hasStructureOfSubmodelElementListValue(JsonNode node) {
 		for (JsonNode element : node) {
-			if (!isInstanceOfSubmodelElementValue(element))
+			if (!element.isNull() && !isInstanceOfSubmodelElementValue(element))
 				return false;
 		}
 

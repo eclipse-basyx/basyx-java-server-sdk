@@ -50,6 +50,9 @@ public class ValueOnlyJsonDeserializer extends ValueDeserializer<ValueOnly> {
 	public ValueOnly deserialize(JsonParser p, DeserializationContext ctxt) {
 		JsonNode node = SubmodelElementValueDeserializationUtil.readTreeWithExactNumbers(p, ctxt);
 		
+		if (!node.isObject() || node.size() != 1)
+			throw new IllegalArgumentException("Expected a single named ValueOnly entry");
+
 		String idShort = node.propertyNames().iterator().next();
 		
 		return new ValueOnly(idShort, submodelElementValueDeserializationFactory.createNested(ctxt, node.get(idShort)));

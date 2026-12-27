@@ -28,12 +28,10 @@ package org.eclipse.digitaltwin.basyx.deserialization;
 import java.util.Iterator;
 import java.util.Map.Entry;
 
-import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SpecificAssetIdValue;
 
 import tools.jackson.core.JsonParser;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.JsonNode;
@@ -54,22 +52,9 @@ public class SpecificAssetIdValueJsonDeserializer extends ValueDeserializer<Spec
 		String name = nameValueMap.getKey();
 		String value = nameValueMap.getValue()
 				.asString();
-		ReferenceValue externalSubjectIdValue = null;
+		ReferenceValue externalSubjectId = node.has(EXTERNAL_SUBJECT_ID_KEY)
+				? ctxt.readTreeAsValue(node.get(EXTERNAL_SUBJECT_ID_KEY), ReferenceValue.class) : null;
 
-		if (jsonContainsExternalSubjectId(node)) {
-			externalSubjectIdValue = handleExternalSubjectId(ctxt, node);
-		}
-
-		return new SpecificAssetIdValue(name, value, externalSubjectIdValue);
-	}
-
-	private boolean jsonContainsExternalSubjectId(JsonNode node) {
-		return node.get(EXTERNAL_SUBJECT_ID_KEY) != null;
-	}
-
-	private ReferenceValue handleExternalSubjectId(DeserializationContext ctxt, JsonNode node) throws JacksonException {
-		JsonNode externalSubjectIdNode = node.get(EXTERNAL_SUBJECT_ID_KEY);
-		Reference externalSubjectId = ctxt.readTreeAsValue(externalSubjectIdNode, Reference.class);
-		return new ReferenceValue(externalSubjectId.getType(), externalSubjectId.getKeys());
+		return new SpecificAssetIdValue(name, value, externalSubjectId);
 	}
 }

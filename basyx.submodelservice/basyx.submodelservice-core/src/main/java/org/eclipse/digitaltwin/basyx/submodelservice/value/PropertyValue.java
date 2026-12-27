@@ -24,6 +24,8 @@
  ******************************************************************************/
 package org.eclipse.digitaltwin.basyx.submodelservice.value;
 
+import java.util.Objects;
+
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -87,6 +89,11 @@ public class PropertyValue implements SubmodelElementValue {
         if (this == obj) return true;
         if (obj == null || getClass() != obj.getClass()) return false;
         PropertyValue that = (PropertyValue) obj;
-        return value.equals(that.value);
+        return Objects.equals(value, that.value);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(value);
     }
 }

@@ -27,6 +27,7 @@ package org.eclipse.digitaltwin.basyx.submodelservice.value.mapper;
 
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -104,6 +105,10 @@ public class ValueMapperUtil {
 		SubmodelElementValue submodelElementValue = new SubmodelElementValueMapperFactory().create(submodelElement)
 				.getValue();
 
+		// Statements and annotations must retain the name when an empty reference is sent back.
+		if (submodelElement instanceof ReferenceElement && submodelElementValue == null)
+			submodelElementValue = new SubmodelElementCollectionValue(Map.of());
+
 		return new ValueOnly(idShort, submodelElementValue);
 	}
 
@@ -147,18 +152,28 @@ public class ValueMapperUtil {
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithValueOnly(Collection<? extends SubmodelElement> submodelElements, List<ValueOnly> valueOnlies) {
-		submodelElements.stream().forEach(submodelElement -> setValue(submodelElement, ValueMapperUtil.getSubmodelElementValue(submodelElement, valueOnlies)));
+		if (valueOnlies == null)
+			throw new IllegalArgumentException("Expected named ValueOnly entries");
+
+		Map<String, SubmodelElementValue> updates = new LinkedHashMap<>();
+		for (ValueOnly entry : valueOnlies) {
+			if (entry == null)
+				throw new IllegalArgumentException("Expected a named ValueOnly entry");
+			if (updates.containsKey(entry.getIdShort()))
+				throw new IllegalArgumentException("Duplicate idShort: " + entry.getIdShort());
+
+			updates.put(entry.getIdShort(), entry.getSubmodelElementValue());
+		}
+		setValueOfSubmodelElementWithValueOnly(submodelElements, updates);
 	}
 
-	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, Map<String, SubmodelElementValue> valueOnlies) {
-		Map<String, SubmodelElement> byIdShort = submodelElements.stream().collect(Collectors.toMap(SubmodelElement::getIdShort, Function.identity()));
-		valueOnlies.forEach((idShort, value) -> {
-			SubmodelElement element = byIdShort.get(idShort);
-			if (element == null)
+	public static void setValueOfSubmodelElementWithValueOnly(Collection<? extends SubmodelElement> submodelElements, Map<String, SubmodelElementValue> valueOnlies) {
+		Map<String, ? extends SubmodelElement> byIdShort = submodelElements.stream().collect(Collectors.toMap(SubmodelElement::getIdShort, Function.identity()));
+		for (String idShort : valueOnlies.keySet())
+			if (!byIdShort.containsKey(idShort))
 				throw new ElementDoesNotExistException(idShort);
 
-			setValue(element, value);
-		});
+		valueOnlies.forEach((idShort, value) -> setNestedValue(byIdShort.get(idShort), value));
 	}
 	
 	/**
@@ -173,7 +188,7 @@ public class ValueMapperUtil {
 			throw new ElementDoesNotExistException("[" + submodelElements.size() + "]");
 
 		for (int i = 0; i < submodelElementValues.size(); i++)
-			setValue(submodelElements.get(i), submodelElementValues.get(i));
+			setNestedValue(submodelElements.get(i), submodelElementValues.get(i));
 	}
 	
 	// The decoder keeps 5.0 and 1e2 as collection fields to preserve their original JSON.
@@ -210,7 +225,34 @@ public class ValueMapperUtil {
 				.anyMatch(pair -> pair.getKey().isInstance(submodelElement) && pair.getValue().isInstance(submodelElementValue));
 	}
 
-	private static void setValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
+	// Only the nested decoder checks that typed objects preserve all original collection fields.
+	private static void setNestedValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
+		// A reference without a value is represented by null or an empty object.
+		if (submodelElement instanceof ReferenceElement reference && isEmptyReference(submodelElementValue)) {
+			reference.setValue(null);
+			return;
+		}
+
+		if (submodelElement instanceof SubmodelElementCollection)
+			submodelElementValue = SubmodelElementCollectionValueDeserializationFactory.asCollection(submodelElementValue);
+		else if (submodelElement instanceof Range && submodelElementValue instanceof SubmodelElementCollectionValue fields)
+			submodelElementValue = toRangeValue(fields);
+
+		setValue(submodelElement, submodelElementValue);
+	}
+
+	private static boolean isEmptyReference(SubmodelElementValue value) {
+		return value == null || value instanceof PropertyValue property && property.getValue() == null
+				|| value instanceof SubmodelElementCollectionValue fields && fields.getValue().isEmpty();
+	}
+
+	/**
+	 * Applies a direct or nested ValueOnly update using the stored element to resolve ambiguous JSON shapes.
+	 *
+	 * @param submodelElement the element to update
+	 * @param submodelElementValue the supplied value
+	 */
+	public static void setValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
 		// The decoder reads [] and arrays of single-string objects as multilingual values.
 		// For a list, each object instead describes a collection member by idShort.
 		if (submodelElement instanceof SubmodelElementList && submodelElementValue instanceof MultiLanguagePropertyValue languages) {
@@ -219,11 +261,6 @@ public class ValueMapperUtil {
 					.collect(Collectors.toList());
 			submodelElementValue = new SubmodelElementListValue(items);
 		}
-
-		if (submodelElement instanceof SubmodelElementCollection)
-			submodelElementValue = SubmodelElementCollectionValueDeserializationFactory.asCollection(submodelElementValue);
-		else if (submodelElement instanceof Range && submodelElementValue instanceof SubmodelElementCollectionValue fields)
-			submodelElementValue = toRangeValue(fields);
 
 		if (!isRelatedToSubmodelElement(submodelElement, submodelElementValue))
 			throw new IllegalArgumentException("Incompatible value for " + submodelElement.getClass().getSimpleName());

@@ -29,6 +29,7 @@ package org.eclipse.digitaltwin.basyx.deserialization.factory;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 
@@ -64,8 +65,9 @@ public class SubmodelElementListValueDeserializationFactory {
 		List<SubmodelElementValue> values = new ArrayList<>();
 		SubmodelElementValueDeserializationFactory factory = new SubmodelElementValueDeserializationFactory();
 
+		// An explicit null clears a property at this position. Omitting the position leaves it unchanged.
 		for (JsonNode element : node)
-			values.add(factory.createNested(ctxt, element));
+			values.add(element.isNull() ? new PropertyValue(null) : factory.createNested(ctxt, element));
 
 		return new SubmodelElementListValue(values);
 	}

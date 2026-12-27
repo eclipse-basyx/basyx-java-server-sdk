@@ -54,6 +54,7 @@ import org.eclipse.digitaltwin.basyx.core.exceptions.ConcurrentUpdateException;
 import org.eclipse.digitaltwin.basyx.core.exceptions.ElementDoesNotExistException;
 import org.eclipse.digitaltwin.basyx.core.filerepository.FileRepository;
 import org.eclipse.digitaltwin.basyx.submodelservice.backend.MongoDbSubmodelOperations;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.MultiLanguagePropertyValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
@@ -104,6 +105,17 @@ public class TestMongoDBSubmodelService extends SubmodelServiceSuite {
 		String json = new ClassPathResource("CollectionWithLists.json").getContentAsString(StandardCharsets.UTF_8);
 		submodel.getSubmodelElements().add(new JsonDeserializer().read(json, SubmodelElement.class));
 		return submodel;
+	}
+
+	@Test
+	public void patchDirectListPreservesOmittedEntries() throws Exception {
+		SubmodelService service = getSubmodelService(createSubmodelWithLists());
+		service.setSubmodelElementValue("Coll.Rows[1]", new SubmodelElementListValue(List.of(new PropertyValue("6"))));
+		// The ValueOnly decoder also uses this type for [].
+		service.setSubmodelElementValue("Coll.Rows[1]", new MultiLanguagePropertyValue(List.of()));
+
+		assertEquals("6", ((Property) service.getSubmodelElement("Coll.Rows[1][0]")).getValue());
+		assertEquals("5", ((Property) service.getSubmodelElement("Coll.Rows[1][1]")).getValue());
 	}
 
 	@Test
