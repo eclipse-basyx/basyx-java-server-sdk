@@ -128,6 +128,9 @@ public class SubmodelElementListValueDeserializationFactory {
 			return null;
 		}
 
+		if (typed == null || !SubmodelElementCollectionValueDeserializationFactory.preservesMetadata(typed, metadata))
+			return null;
+
 		if (typed instanceof EntityValue entity)
 			readChildren(element.get("statements"), entity.getStatements());
 		else if (typed instanceof AnnotatedRelationshipElementValue relationship)

@@ -32,13 +32,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonMapperFactory;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.SimpleAbstractTypeResolverFactory;
 import org.eclipse.digitaltwin.aas4j.v3.model.LangStringTextType;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultLangStringTextType;
-
+import org.eclipse.digitaltwin.basyx.deserialization.SubmodelElementValueJsonDeserializer;
+import org.eclipse.digitaltwin.basyx.serialization.SpecificAssetIdValueSerializer;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.FileBlobValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.MultiLanguagePropertyValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.PropertyValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceElementValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SpecificAssetIdValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
@@ -47,6 +54,8 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 
 /**
  * Factory class to create deserialized {@link SubmodelElementCollectionValue} based on
@@ -57,6 +66,11 @@ import tools.jackson.databind.DeserializationContext;
  */
 public class SubmodelElementCollectionValueDeserializationFactory {
 	
+	private static final JsonMapper METADATA = new JsonMapperFactory().create(new SimpleAbstractTypeResolverFactory().create()).rebuild()
+			.addModule(new SimpleModule().addSerializer(SpecificAssetIdValue.class, new SpecificAssetIdValueSerializer())
+					.addDeserializer(SubmodelElementValue.class, new SubmodelElementValueJsonDeserializer()))
+			.build();
+
 	private DeserializationContext ctxt;
 	private JsonNode node;
 	
@@ -73,35 +87,47 @@ public class SubmodelElementCollectionValueDeserializationFactory {
 	 * 
 	 */
 	public SubmodelElementCollectionValue create() throws JacksonException {
-		return new SubmodelElementCollectionValue(readFieldsExcept(null));
-	}
-
-	// Keep immutable metadata only. Read the editable children from the typed item when
-	// a collection is selected, so client edits and local PATCH see the same values.
-	Supplier<SubmodelElementCollectionValue> collectionView(SubmodelElementValue typed) {
-		if (typed instanceof EntityValue entity)
-			return withChildren(readFieldsExcept("statements"), "statements", entity.getStatements());
-		if (typed instanceof AnnotatedRelationshipElementValue relationship)
-			return withChildren(readFieldsExcept("annotation"), "annotation", relationship.getAnnotation());
-		SubmodelElementCollectionValue fields = create();
-		return () -> fields;
-	}
-
-	private Map<String, SubmodelElementValue> readFieldsExcept(String excluded) {
 		Map<String, SubmodelElementValue> fields = new HashMap<>();
 		var factory = new SubmodelElementValueDeserializationFactory();
 		for (var field : node.properties())
-			if (!field.getKey().equals(excluded))
-				fields.put(field.getKey(), factory.create(ctxt, field.getValue()));
-		return fields;
+			fields.put(field.getKey(), factory.create(ctxt, field.getValue()));
+		return new SubmodelElementCollectionValue(fields);
 	}
 
-	private static Supplier<SubmodelElementCollectionValue> withChildren(Map<String, SubmodelElementValue> fields, String name, List<ValueOnly> children) {
-		return () -> {
-			var current = new HashMap<>(fields);
-			current.put(name, namedValues(children));
-			return new SubmodelElementCollectionValue(current);
-		};
+	// Only the scalar DTOs can safely retain the original fields. Mutable keys, asset IDs
+	// and child lists must come from the active item at the time of the PATCH.
+	Supplier<SubmodelElementCollectionValue> collectionView(SubmodelElementValue typed) {
+		if (typed instanceof RangeValue || typed instanceof FileBlobValue) {
+			var fields = create();
+			return () -> fields;
+		}
+		return () -> currentFields(typed);
+	}
+
+	static boolean preservesMetadata(SubmodelElementValue typed, JsonNode original) {
+		return typed instanceof RangeValue || typed instanceof FileBlobValue || metadataOf(typed).equals(original);
+	}
+
+	// Exclude recursive children so checking the typed interpretation never walks the subtree.
+	private static JsonNode metadataOf(SubmodelElementValue typed) {
+		if (typed instanceof EntityValue entity)
+			return METADATA.valueToTree(new EntityValue(List.of(), entity.getEntityType(), entity.getGlobalAssetId(), entity.getSpecificAssetIds()));
+		if (typed instanceof AnnotatedRelationshipElementValue relationship)
+			return METADATA.valueToTree(new AnnotatedRelationshipElementValue(relationship.getFirst(), relationship.getSecond(), List.of()));
+		if (typed instanceof ReferenceElementValue reference)
+			return METADATA.valueToTree(reference.getReferenceValue());
+		return METADATA.valueToTree(typed);
+	}
+
+	private static SubmodelElementCollectionValue currentFields(SubmodelElementValue typed) {
+		Map<String, SubmodelElementValue> fields = new HashMap<>();
+		for (var field : metadataOf(typed).properties())
+			fields.put(field.getKey(), METADATA.treeToValue(field.getValue(), SubmodelElementValue.class));
+		if (typed instanceof EntityValue entity)
+			fields.put("statements", namedValues(entity.getStatements()));
+		if (typed instanceof AnnotatedRelationshipElementValue relationship)
+			fields.put("annotation", namedValues(relationship.getAnnotation()));
+		return new SubmodelElementCollectionValue(fields);
 	}
 
 	private static SubmodelElementValue namedValues(List<ValueOnly> children) {

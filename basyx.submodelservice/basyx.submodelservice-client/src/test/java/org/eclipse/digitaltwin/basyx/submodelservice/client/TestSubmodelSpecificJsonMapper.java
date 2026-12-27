@@ -42,6 +42,7 @@ import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelSpe
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceElementValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.SpecificAssetIdValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
@@ -212,6 +213,31 @@ class TestSubmodelSpecificJsonMapper {
 	}
 
 	@Test
+	void preserveExtraFieldsInReferenceShapedCollectionEntries() {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = """
+				[{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:key","Tag":3}]}]
+				""";
+		var list = mapper.readValue(json, SubmodelElementValue.class);
+		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(list)));
+	}
+
+	@Test
+	void useEditedSpecificAssetIdsWhenMappingToACollection() {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = """
+				[{"entityType":"CoManagedEntity","statements":[],"specificAssetIds":[{"serial":"before"}]}]
+				""";
+		var list = (SubmodelElementListValue) mapper.readValue(json, SubmodelElementValue.class);
+		var item = assertInstanceOf(EntityValue.class, list.getSubmodelElementValues().get(0));
+		item.getSpecificAssetIds().set(0, new SpecificAssetIdValue("serial", "after", null));
+
+		var stored = list.valueForTarget(0, new DefaultSubmodelElementCollection());
+		assertEquals(mapper.readTree(json.replace("before", "after")), mapper.readTree(mapper.writeValueAsString(list)));
+		assertEquals(mapper.readTree(mapper.writeValueAsString(list)).get(0), mapper.readTree(mapper.writeValueAsString(stored)));
+	}
+
+	@Test
 	void serializeEditedReferenceListEntry() {
 		var mapper = new SubmodelSpecificJsonMapperFactory().create();
 		String json = """
@@ -221,6 +247,8 @@ class TestSubmodelSpecificJsonMapper {
 		var item = (ReferenceElementValue) list.getSubmodelElementValues().get(0);
 		item.getReferenceValue().getKeys().get(0).setValue("urn:new");
 
+		var stored = list.valueForTarget(0, new DefaultSubmodelElementCollection());
 		assertEquals(mapper.readTree(json.replace("urn:old", "urn:new")), mapper.readTree(mapper.writeValueAsString(list)));
+		assertEquals(mapper.readTree(mapper.writeValueAsString(list)).get(0), mapper.readTree(mapper.writeValueAsString(stored)));
 	}
 }
