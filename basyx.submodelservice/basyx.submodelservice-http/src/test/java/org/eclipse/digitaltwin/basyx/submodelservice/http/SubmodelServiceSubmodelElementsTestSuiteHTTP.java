@@ -502,6 +502,28 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 	}
 
 	@ParameterizedTest
+	@CsvSource({ "20.0, NO_CONTENT", "2e1, NO_CONTENT", "20.5, BAD_REQUEST" })
+	public void patchRangeInListAnnotation(String min, HttpStatus status) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection","idShort":"Coll","value":[
+					{"modelType":"SubmodelElementList","idShort":"Items","typeValueListElement":"AnnotatedRelationshipElement","value":[{
+						"modelType":"AnnotatedRelationshipElement",
+						"first":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:first"}]},
+						"second":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:second"}]},
+						"annotations":[
+							{"modelType":"Property","idShort":"MaxRotationSpeed","valueType":"xs:int","value":"1"},
+							{"modelType":"Range","idShort":"RotationSpeedRange","valueType":"xs:int","min":"1","max":"2"}
+						]
+					}]}
+				]}
+				""");
+
+		String value = "{\"Items\":[" + getJSONValueAsString("value/setAnnotatedRelationshipElementValue.json") + "]}";
+		String patch = value.replaceFirst("20", min);
+		assertCollectionPatch(patch, status, status == HttpStatus.NO_CONTENT ? value : readCollectionValue());
+	}
+
+	@ParameterizedTest
 	@CsvSource({ "RelationshipElement, setAnnotatedRelationshipElementValue.json", "AnnotatedRelationshipElement, setRelationshipElementValue.json" })
 	public void rejectMismatchedRelationshipListEntry(String type, String valueFile) throws IOException, ParseException {
 		createCollection("""

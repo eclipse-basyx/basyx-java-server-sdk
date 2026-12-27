@@ -146,7 +146,7 @@ public class ValueMapperUtil {
 	 * @param valueOnlies            list of value onlies
 	 * 
 	 */
-	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, List<ValueOnly> valueOnlies) {
+	public static void setValueOfSubmodelElementWithValueOnly(Collection<? extends SubmodelElement> submodelElements, List<ValueOnly> valueOnlies) {
 		submodelElements.stream().forEach(submodelElement -> setValue(submodelElement, ValueMapperUtil.getSubmodelElementValue(submodelElement, valueOnlies)));
 	}
 

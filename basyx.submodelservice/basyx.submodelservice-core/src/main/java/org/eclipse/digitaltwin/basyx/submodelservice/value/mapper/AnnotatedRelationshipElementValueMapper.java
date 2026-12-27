@@ -32,9 +32,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.DataElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.factory.SubmodelElementValueMapperFactory;
 
 /**
  * Maps {@link AnnotatedRelationshipElement} value to {@link AnnotatedRelationshipElementValue}
@@ -60,17 +58,7 @@ public class AnnotatedRelationshipElementValueMapper implements ValueMapper<Anno
 	public void setValue(AnnotatedRelationshipElementValue annotatedRelationshipElementValue) {
 		setReferenceValue(annotatedRelationshipElement.getFirst(), annotatedRelationshipElementValue.getFirst());
 		setReferenceValue(annotatedRelationshipElement.getSecond(), annotatedRelationshipElementValue.getSecond());
-		setDataElementValue(annotatedRelationshipElement.getAnnotations(), annotatedRelationshipElementValue.getAnnotation());
-	}
-	
-	private void setDataElementValue(List<DataElement> annotations, List<ValueOnly> valueOnlies) {
-		annotations.stream().forEach(annotation -> setValue(annotation, valueOnlies));
-	}
-	
-	private void setValue(DataElement dataElement, List<ValueOnly> valueOnlies) {
-		ValueMapper<SubmodelElementValue> valueMapper = new SubmodelElementValueMapperFactory().create(dataElement);
-		
-		valueMapper.setValue(ValueMapperUtil.getSubmodelElementValue(dataElement, valueOnlies));
+		ValueMapperUtil.setValueOfSubmodelElementWithValueOnly(annotatedRelationshipElement.getAnnotations(), annotatedRelationshipElementValue.getAnnotation());
 	}
 
 	private List<ValueOnly> createValueOnly(List<DataElement> annotations) {
