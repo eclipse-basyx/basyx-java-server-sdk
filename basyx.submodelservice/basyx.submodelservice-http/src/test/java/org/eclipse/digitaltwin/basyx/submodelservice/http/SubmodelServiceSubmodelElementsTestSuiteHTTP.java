@@ -692,7 +692,7 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		createCollection("""
 				{"modelType":"SubmodelElementCollection","idShort":"Coll","value":[
 					{"modelType":"SubmodelElementList","idShort":"Items","typeValueListElement":"Entity","value":[{
-						"modelType":"Entity","entityType":"CoManagedEntity","statements":[
+						"modelType":"Entity","entityType":"SelfManagedEntity","globalAssetId":"urn:asset","statements":[
 							{"modelType":"Property","idShort":"Speed","valueType":"xs:int","value":"1"},
 							{"modelType":"Property","idShort":"Load","valueType":"xs:int","value":"2"}
 						]
@@ -700,11 +700,29 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 				]}
 				""");
 
-		String value = """
-				[{"entityType":"CoManagedEntity","specificAssetIds":[],"statements":%s}]
-				""";
-		String expected = value.formatted("[{\"Speed\":" + speed + "},{\"Load\":2}]");
-		assertValuePatch("Coll.Items", value.formatted(statements), status, expected);
+		String patch = """
+				[{"entityType":"SelfManagedEntity","statements":%s}]
+				""".formatted(statements);
+		String expected = """
+				[{"entityType":"SelfManagedEntity","globalAssetId":"urn:asset","specificAssetIds":[],
+				  "statements":[{"Speed":%s},{"Load":2}]}]
+				""".formatted(speed);
+		assertValuePatch("Coll.Items", patch, status, expected);
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			[{"MaxRotationSpeed":5,"RotationSpeedRange":{"min":1,"max":2}}]
+			[{}]
+			[null]
+			null
+			""")
+	public void rejectMalformedEntityStatements(String statements) throws IOException, ParseException {
+		String path = SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_ENTITY_ID_SHORT;
+		String patch = """
+				{"entityType":"CoManagedEntity","statements":%s}
+				""".formatted(statements);
+		assertValuePatch(path, patch, HttpStatus.BAD_REQUEST, readValue(path));
 	}
 
 	@Test
@@ -712,7 +730,7 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		createCollection("""
 				{"modelType":"SubmodelElementCollection","idShort":"Coll","value":[
 					{"modelType":"SubmodelElementList","idShort":"Items","typeValueListElement":"Entity","value":[{
-						"modelType":"Entity","entityType":"SelfManagedEntity","globalAssetId":"urn:asset"
+						"modelType":"Entity","entityType":"SelfManagedEntity","specificAssetIds":[{"name":"serial","value":"s0"}]
 					}]}
 				]}
 				""");

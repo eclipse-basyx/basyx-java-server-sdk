@@ -54,7 +54,9 @@ public class EntityValueMapper implements ValueMapper<EntityValue> {
 	public void setValue(EntityValue entityValue) {
 		ValueMapperUtil.setValueOfSubmodelElementWithValueOnly(entity.getStatements(), entityValue.getStatements());
 		entity.setEntityType(entityValue.getEntityType());
-		setGlobalAssetId(entityValue.getGlobalAssetId());
+		if (entityValue.getGlobalAssetId() != null)
+			entity.setGlobalAssetId(entityValue.getGlobalAssetId());
+
 		setSpecificAssetIds(entityValue.getSpecificAssetIds());
 	}
 
@@ -64,10 +66,6 @@ public class EntityValueMapper implements ValueMapper<EntityValue> {
 
 		List<SpecificAssetId> specificAssetIds = specificAssetIdValues.stream().map(SpecificAssetIdValue::toSpecificAssetId).collect(Collectors.toList());
 		entity.setSpecificAssetIds(specificAssetIds);
-	}
-
-	private void setGlobalAssetId(String value) {
-		entity.setGlobalAssetId(value);
 	}
 
 	private List<SpecificAssetIdValue> getSpecificAssetIdValue(List<SpecificAssetId> specificAssetIds) {

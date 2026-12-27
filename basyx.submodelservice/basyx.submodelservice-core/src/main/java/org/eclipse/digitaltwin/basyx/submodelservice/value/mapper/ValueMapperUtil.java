@@ -152,8 +152,13 @@ public class ValueMapperUtil {
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithValueOnly(Collection<? extends SubmodelElement> submodelElements, List<ValueOnly> valueOnlies) {
+		if (valueOnlies == null)
+			throw new IllegalArgumentException("Expected named ValueOnly entries");
+
 		Map<String, SubmodelElementValue> updates = new LinkedHashMap<>();
 		for (ValueOnly entry : valueOnlies) {
+			if (entry == null)
+				throw new IllegalArgumentException("Expected a named ValueOnly entry");
 			if (updates.containsKey(entry.getIdShort()))
 				throw new IllegalArgumentException("Duplicate idShort: " + entry.getIdShort());
 
