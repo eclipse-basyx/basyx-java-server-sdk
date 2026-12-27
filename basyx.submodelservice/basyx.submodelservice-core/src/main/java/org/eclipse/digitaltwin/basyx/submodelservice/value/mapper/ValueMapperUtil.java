@@ -25,6 +25,7 @@
 
 package org.eclipse.digitaltwin.basyx.submodelservice.value.mapper;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -176,10 +177,26 @@ public class ValueMapperUtil {
 			SubmodelElementValue item = submodelElementValues.get(i);
 			if (target instanceof SubmodelElementCollection)
 				item = SubmodelElementCollectionValueDeserializationFactory.asCollection(item);
+			else if (target instanceof Range && item instanceof SubmodelElementCollectionValue fields)
+				item = toRangeValue(fields);
 			setValue(target, item);
 		}
 	}
 	
+	// The decoder keeps 5.0 and 1e2 as collection fields to preserve their original JSON.
+	// Only a stored Range should convert the bounds to the integer representation of RangeValue.
+	private static RangeValue toRangeValue(SubmodelElementCollectionValue fields) {
+		var bounds = fields.getValue();
+		if (bounds.size() != 2 || !(bounds.get("min") instanceof PropertyValue min) || !(bounds.get("max") instanceof PropertyValue max))
+			throw new IllegalArgumentException("Expected min and max for Range");
+
+		try {
+			return new RangeValue(new BigDecimal(min.getValue()).intValueExact(), new BigDecimal(max.getValue()).intValueExact());
+		} catch (NumberFormatException | ArithmeticException e) {
+			throw new IllegalArgumentException("Range bounds must fit the integer representation of RangeValue", e);
+		}
+	}
+
 	/**
 	 * Maps the submodel elements ({@link SubmodelElement}) with its corresponding new instance of submodel element values ({@link SubmodelElementValue})
 	 * 

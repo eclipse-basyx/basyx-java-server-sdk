@@ -439,6 +439,22 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 	}
 
 	@ParameterizedTest
+	@CsvSource({ "5.0, NO_CONTENT, 5", "1e2, NO_CONTENT, 100", "5.5, BAD_REQUEST, 1", "3000000000, BAD_REQUEST, 1" })
+	public void patchRangeListAcceptsExactIntegerBounds(String min, HttpStatus status, String expected) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Ranges", "typeValueListElement":"Range", "valueTypeListElement":"xs:double",
+					 "value":[{"modelType":"Range", "valueType":"xs:double", "min":"1", "max":"200"}]}
+				]}
+				""");
+
+		String bounds = """
+				{"Ranges":[{"min":%s,"max":200}]}
+				""";
+		assertCollectionPatch(bounds.formatted(min), status, bounds.formatted(expected));
+	}
+
+	@ParameterizedTest
 	@CsvSource({ "contentType, value", "first, second" })
 	public void patchListEntryWithAmbiguousFieldNames(String first, String second) throws IOException, ParseException {
 		createCollection("""
