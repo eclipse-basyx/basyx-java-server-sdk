@@ -186,14 +186,23 @@ public class ValueMapperUtil {
 	}
 
 	private static boolean isRelatedToSubmodelElement(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
-	    return SUBMODEL_ELEMENT_VALUE_MAP.entrySet().stream()
-	            .anyMatch(pair -> pair.getKey().isInstance(submodelElement) && pair.getValue().isInstance(submodelElementValue));
+		// Both annotated types extend their plain relationship counterparts.
+		if ((submodelElement instanceof AnnotatedRelationshipElement) != (submodelElementValue instanceof AnnotatedRelationshipElementValue))
+			return false;
+
+		return SUBMODEL_ELEMENT_VALUE_MAP.entrySet().stream()
+				.anyMatch(pair -> pair.getKey().isInstance(submodelElement) && pair.getValue().isInstance(submodelElementValue));
 	}
 
 	private static void setValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
-		// The decoder treats [] as a MultiLanguageProperty value. For a list it addresses no positions.
-		if (submodelElement instanceof SubmodelElementList && submodelElementValue instanceof MultiLanguagePropertyValue languages && languages.getValue().isEmpty())
-			return;
+		// The decoder reads [] and arrays of single-string objects as multilingual values.
+		// For a list, each object instead describes a collection member by idShort.
+		if (submodelElement instanceof SubmodelElementList && submodelElementValue instanceof MultiLanguagePropertyValue languages) {
+			List<SubmodelElementValue> items = languages.getValue().stream()
+					.map(entry -> new SubmodelElementCollectionValue(Map.of(entry.getLanguage(), new PropertyValue(entry.getText()))))
+					.collect(Collectors.toList());
+			submodelElementValue = new SubmodelElementListValue(items);
+		}
 
 		if (!isRelatedToSubmodelElement(submodelElement, submodelElementValue))
 			throw new IllegalArgumentException("Incompatible value for " + submodelElement.getClass().getSimpleName());

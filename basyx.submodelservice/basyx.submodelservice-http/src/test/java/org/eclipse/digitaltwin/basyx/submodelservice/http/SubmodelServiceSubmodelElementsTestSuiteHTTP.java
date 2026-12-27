@@ -397,20 +397,62 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 			{"CLst":[{"en":"text"}]}         | BAD_REQUEST | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
 			""")
 	public void patchNestedListValuesByPosition(String patch, HttpStatus status, String expected) throws IOException, ParseException {
-		String collection = getJSONValueAsString("CollectionWithLists.json");
+		createCollection(getJSONValueAsString("CollectionWithLists.json"));
+		assertCollectionPatch(patch, status, expected);
+	}
+
+	@Test
+	public void patchSingleStringFieldsInListOfCollections() throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[{"modelType":"Property", "idShort":"Label", "valueType":"xs:string", "value":"Old"}]}
+					]},
+					{"modelType":"MultiLanguageProperty", "idShort":"Title", "value":[{"language":"en","text":"Old"}]}
+				]}
+				""");
+
+		String patch = "{\"Items\":[{\"Label\":\"New\"}], \"Title\":[{\"en\":\"Updated\"}]}";
+		assertCollectionPatch(patch, HttpStatus.NO_CONTENT, patch);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "RelationshipElement, setAnnotatedRelationshipElementValue.json", "AnnotatedRelationshipElement, setRelationshipElementValue.json" })
+	public void rejectMismatchedRelationshipListEntry(String type, String valueFile) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"%1$s", "value":[{
+						"modelType":"%1$s",
+						"first":{"type":"ExternalReference", "keys":[{"type":"GlobalReference", "value":"urn:first"}]},
+						"second":{"type":"ExternalReference", "keys":[{"type":"GlobalReference", "value":"urn:second"}]}
+					}]}
+				]}
+				""".formatted(type));
+
+		String patch = "{\"Items\":[" + getJSONValueAsString("value/" + valueFile) + "]}";
+		assertCollectionPatch(patch, HttpStatus.BAD_REQUEST, readCollectionValue());
+	}
+
+	private void createCollection(String collection) throws IOException {
 		try (CloseableHttpResponse response = BaSyxHttpTestUtils.executePostOnURL(createSubmodelElementsURL(), collection)) {
 			assertEquals(HttpStatus.CREATED.value(), response.getCode());
 		}
+	}
 
+	private void assertCollectionPatch(String patch, HttpStatus status, String expected) throws IOException, ParseException {
 		try (CloseableHttpResponse response = writeSubmodelElementValue("Coll", patch)) {
 			assertEquals(status.value(), response.getCode());
 			if (status.isError())
 				BaSyxHttpTestUtils.assertJSONValueEquals(BaSyxHttpTestUtils.getResponseAsString(response), "/messages/0/code", Integer.toString(status.value()));
 		}
 
+		BaSyxHttpTestUtils.assertSameJSONContent(expected, readCollectionValue());
+	}
+
+	private String readCollectionValue() throws IOException, ParseException {
 		try (CloseableHttpResponse response = requestSubmodelElementValue("Coll")) {
 			assertEquals(HttpStatus.OK.value(), response.getCode());
-			BaSyxHttpTestUtils.assertSameJSONContent(expected, BaSyxHttpTestUtils.getResponseAsString(response));
+			return BaSyxHttpTestUtils.getResponseAsString(response);
 		}
 	}
 
