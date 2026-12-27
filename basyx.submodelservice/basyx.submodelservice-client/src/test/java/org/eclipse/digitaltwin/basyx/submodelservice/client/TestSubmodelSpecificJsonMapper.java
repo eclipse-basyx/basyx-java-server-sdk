@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import org.eclipse.digitaltwin.basyx.deserialization.ValueOnlyJsonDeserializer;
 import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelSpecificJsonMapperFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
@@ -36,7 +37,12 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.ReferenceElementValue
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollectionValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
 import org.junit.jupiter.api.Test;
+
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.module.SimpleModule;
 
 class TestSubmodelSpecificJsonMapper {
 
@@ -71,6 +77,34 @@ class TestSubmodelSpecificJsonMapper {
 			list = (SubmodelElementListValue) entity.getStatements().get(0).getSubmodelElementValue();
 			assertSame(list, statement.getValue().get("Items"));
 		}
+	}
+
+	@Test
+	void checkEntityTypeBeforeReadingNestedStatements() {
+		class StatementReader extends ValueOnlyJsonDeserializer {
+			int calls;
+
+			@Override
+			public ValueOnly deserialize(JsonParser parser, DeserializationContext context) {
+				calls++;
+				return super.deserialize(parser, context);
+			}
+		}
+
+		var reader = new StatementReader();
+		var module = new SimpleModule().addDeserializer(ValueOnly.class, reader);
+		var mapper = new SubmodelSpecificJsonMapperFactory().create().rebuild().addModule(module).build();
+		String json = "[1]";
+		for (int i = 0; i < 7; i++)
+			json = """
+					[{"statements":[{"Items":%s}],"entityType":"VendorType"}]
+					""".formatted(json);
+
+		var list = mapper.readValue(json, SubmodelElementValue.class);
+		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(list)));
+		assertEquals(0, reader.calls);
+		mapper.readValue(json.replace("VendorType", "CoManagedEntity"), SubmodelElementValue.class);
+		assertEquals(7, reader.calls);
 	}
 
 	@Test

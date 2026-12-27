@@ -73,9 +73,12 @@ public class SubmodelElementListValueDeserializationFactory {
 		// A partial collection can have the same field names as a Range, File or relationship.
 		// Keep the typed value for SDK callers and the original fields for collection targets.
 		for (JsonNode element : node) {
-			if (element.has("statements") && isTypeOfEntityValue(element) && !hasEntityStatements(element.get("statements"))) {
-				values.add(new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create());
-				continue;
+			if (element.has("statements") && isTypeOfEntityValue(element)) {
+				if (!hasEntityStatements(element.get("statements"))) {
+					values.add(new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create());
+					continue;
+				}
+				element = withStatementsLast(element);
 			}
 			SubmodelElementValue item;
 			try {
@@ -91,6 +94,17 @@ public class SubmodelElementListValueDeserializationFactory {
 		}
 
 		return new SubmodelElementListValue(values, originalFields);
+	}
+
+	// Validate the metadata before reading any nested statements. Otherwise a rejected
+	// Entity type makes the collection fallback decode the whole subtree a second time.
+	private JsonNode withStatementsLast(JsonNode element) {
+		var ordered = ctxt.getNodeFactory().objectNode();
+		for (var field : element.properties())
+			if (!field.getKey().equals("statements"))
+				ordered.set(field.getKey(), field.getValue());
+		ordered.set("statements", element.get("statements"));
+		return ordered;
 	}
 
 	private static boolean hasEntityStatements(JsonNode statements) {
