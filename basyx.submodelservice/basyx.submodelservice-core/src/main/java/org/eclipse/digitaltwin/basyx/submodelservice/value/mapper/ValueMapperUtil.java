@@ -25,10 +25,12 @@
 
 package org.eclipse.digitaltwin.basyx.submodelservice.value.mapper;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -45,6 +47,8 @@ import org.eclipse.digitaltwin.aas4j.v3.model.RelationshipElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
+import org.eclipse.digitaltwin.basyx.core.exceptions.ElementDoesNotExistException;
+import org.eclipse.digitaltwin.basyx.deserialization.factory.SubmodelElementCollectionValueDeserializationFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.BasicEventValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
@@ -142,25 +146,50 @@ public class ValueMapperUtil {
 	 * @param valueOnlies            list of value onlies
 	 * 
 	 */
-	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, List<ValueOnly> valueOnlies) {
+	public static void setValueOfSubmodelElementWithValueOnly(Collection<? extends SubmodelElement> submodelElements, List<ValueOnly> valueOnlies) {
 		submodelElements.stream().forEach(submodelElement -> setValue(submodelElement, ValueMapperUtil.getSubmodelElementValue(submodelElement, valueOnlies)));
 	}
 
-	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, Map<String,SubmodelElementValue> valueOnlies) {
-		submodelElements.stream().forEach(submodelElement -> setValue(submodelElement, valueOnlies.get(submodelElement.getIdShort())));
+	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, Map<String, SubmodelElementValue> valueOnlies) {
+		Map<String, SubmodelElement> byIdShort = submodelElements.stream().collect(Collectors.toMap(SubmodelElement::getIdShort, Function.identity()));
+		valueOnlies.forEach((idShort, value) -> {
+			SubmodelElement element = byIdShort.get(idShort);
+			if (element == null)
+				throw new ElementDoesNotExistException(idShort);
+
+			setValue(element, value);
+		});
 	}
 	
 	/**
-	 * Updates the value of {@link SubmodelElement} with its corresponding {@link SubmodelElementValue}
+	 * Updates supplied list positions starting at index zero. Omitted entries keep their values.
 	 * 
 	 * @param submodelElements          list of submodel elements
 	 * @param submodelElementValues     list of submodel element values
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithSubmodelElementValue(List<SubmodelElement> submodelElements, List<SubmodelElementValue> submodelElementValues) {
-		submodelElements.stream().forEach(submodelElement -> setSubmodelElementValue(submodelElement, submodelElementValues));
+		if (submodelElementValues.size() > submodelElements.size())
+			throw new ElementDoesNotExistException("[" + submodelElements.size() + "]");
+
+		for (int i = 0; i < submodelElementValues.size(); i++)
+			setValue(submodelElements.get(i), submodelElementValues.get(i));
 	}
 	
+	// The decoder keeps 5.0 and 1e2 as collection fields to preserve their original JSON.
+	// Only a stored Range should convert the bounds to the integer representation of RangeValue.
+	private static RangeValue toRangeValue(SubmodelElementCollectionValue fields) {
+		var bounds = fields.getValue();
+		if (bounds.size() != 2 || !(bounds.get("min") instanceof PropertyValue min) || !(bounds.get("max") instanceof PropertyValue max))
+			throw new IllegalArgumentException("Expected min and max for Range");
+
+		try {
+			return new RangeValue(new BigDecimal(min.getValue()).intValueExact(), new BigDecimal(max.getValue()).intValueExact());
+		} catch (NumberFormatException | ArithmeticException e) {
+			throw new IllegalArgumentException("Range bounds must fit the integer representation of RangeValue", e);
+		}
+	}
+
 	/**
 	 * Maps the submodel elements ({@link SubmodelElement}) with its corresponding new instance of submodel element values ({@link SubmodelElementValue})
 	 * 
@@ -172,22 +201,33 @@ public class ValueMapperUtil {
 		return submodelElements.stream().map(ValueMapperUtil::toSubmodelElementValue).collect(Collectors.toList());	
 	}
 
-	private static void setSubmodelElementValue(SubmodelElement submodelElement,
-			List<SubmodelElementValue> submodelElementValues) {
-		Optional<SubmodelElementValue> optionalSubmodelElementValue = submodelElementValues.stream().parallel().filter(submodelElementValue -> isRelatedToSubmodelElement(submodelElement, submodelElementValue)).findAny();
-		
-		if (!optionalSubmodelElementValue.isPresent())
-			throw new SubmodelElementValueNotFoundException(submodelElement.getIdShort());
-
-		setValue(submodelElement, optionalSubmodelElementValue.get());
-	}
-	
 	private static boolean isRelatedToSubmodelElement(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
-	    return SUBMODEL_ELEMENT_VALUE_MAP.entrySet().stream()
-	            .anyMatch(pair -> pair.getKey().isInstance(submodelElement) && pair.getValue().isInstance(submodelElementValue));
+		// Both annotated types extend their plain relationship counterparts.
+		if ((submodelElement instanceof AnnotatedRelationshipElement) != (submodelElementValue instanceof AnnotatedRelationshipElementValue))
+			return false;
+
+		return SUBMODEL_ELEMENT_VALUE_MAP.entrySet().stream()
+				.anyMatch(pair -> pair.getKey().isInstance(submodelElement) && pair.getValue().isInstance(submodelElementValue));
 	}
 
 	private static void setValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
+		// The decoder reads [] and arrays of single-string objects as multilingual values.
+		// For a list, each object instead describes a collection member by idShort.
+		if (submodelElement instanceof SubmodelElementList && submodelElementValue instanceof MultiLanguagePropertyValue languages) {
+			List<SubmodelElementValue> items = languages.getValue().stream()
+					.map(entry -> new SubmodelElementCollectionValue(Map.of(entry.getLanguage(), new PropertyValue(entry.getText()))))
+					.collect(Collectors.toList());
+			submodelElementValue = new SubmodelElementListValue(items);
+		}
+
+		if (submodelElement instanceof SubmodelElementCollection)
+			submodelElementValue = SubmodelElementCollectionValueDeserializationFactory.asCollection(submodelElementValue);
+		else if (submodelElement instanceof Range && submodelElementValue instanceof SubmodelElementCollectionValue fields)
+			submodelElementValue = toRangeValue(fields);
+
+		if (!isRelatedToSubmodelElement(submodelElement, submodelElementValue))
+			throw new IllegalArgumentException("Incompatible value for " + submodelElement.getClass().getSimpleName());
+
 		ValueMapper<SubmodelElementValue> valueMapper = getValueMapper(submodelElement);
 
 		valueMapper.setValue(submodelElementValue);

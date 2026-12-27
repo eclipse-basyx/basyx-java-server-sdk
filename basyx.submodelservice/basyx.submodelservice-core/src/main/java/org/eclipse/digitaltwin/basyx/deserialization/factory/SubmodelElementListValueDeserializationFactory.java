@@ -31,6 +31,7 @@ import java.util.List;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.DeserializationContext;
@@ -60,13 +61,12 @@ public class SubmodelElementListValueDeserializationFactory {
 	 * 
 	 */
 	public SubmodelElementListValue create() throws JacksonException {
-		List<SubmodelElementValue> submodelElementValues = new ArrayList<>();
+		List<SubmodelElementValue> values = new ArrayList<>();
+		SubmodelElementValueDeserializationFactory factory = new SubmodelElementValueDeserializationFactory();
 
-		// Not ctxt.readTreeAsValue: it would read the numbers again without their text as sent
 		for (JsonNode element : node)
-			submodelElementValues.add(new SubmodelElementValueDeserializationFactory().create(ctxt, element));
-		
-		return new SubmodelElementListValue(submodelElementValues);
-	}
+			values.add(factory.createNested(ctxt, element));
 
+		return new SubmodelElementListValue(values);
+	}
 }

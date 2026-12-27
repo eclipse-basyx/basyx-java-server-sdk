@@ -52,6 +52,6 @@ public class ValueOnlyJsonDeserializer extends ValueDeserializer<ValueOnly> {
 		
 		String idShort = node.propertyNames().iterator().next();
 		
-		return new ValueOnly(idShort, submodelElementValueDeserializationFactory.create(ctxt, node.get(idShort)));
+		return new ValueOnly(idShort, submodelElementValueDeserializationFactory.createNested(ctxt, node.get(idShort)));
 	}
 }

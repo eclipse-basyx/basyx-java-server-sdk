@@ -29,6 +29,7 @@ package org.eclipse.digitaltwin.basyx.submodelservice.value;
 import java.util.List;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
+import org.eclipse.digitaltwin.basyx.deserialization.factory.SubmodelElementCollectionValueDeserializationFactory;
 
 /**
  * Represents the submodel element {@link SubmodelElementList} value
@@ -46,6 +47,15 @@ public class SubmodelElementListValue implements SubmodelElementValue {
 
 	public SubmodelElementListValue(List<SubmodelElementValue> submodelElementValues) {
 		this.submodelElementValues = submodelElementValues;
+	}
+
+	/** Select the collection interpretation of an ambiguous JSON item before editing its fields. */
+	public SubmodelElementValue useCollectionValue(int index) {
+		SubmodelElementValue item = submodelElementValues.get(index);
+		SubmodelElementValue selected = SubmodelElementCollectionValueDeserializationFactory.asCollection(item);
+		if (selected != item)
+			submodelElementValues.set(index, selected);
+		return selected;
 	}
 
 	public List<SubmodelElementValue> getSubmodelElementValues() {

@@ -56,6 +56,8 @@ public final class MongoFilterBuilder{
     static final String KEY_ANNOTATIONS = "annotations";
     static final String KEY_SUBMODEL_ELEMENTS = "submodelElements";
     static final String KEY_ID_SHORT = "idShort";
+    private static final String ROOT_FILTER = "elem0";
+    static final String ROOT_ELEMENT_KEY = KEY_SUBMODEL_ELEMENTS + ".$[" + ROOT_FILTER + "]";
 
     public static MongoFilterResult parse(@NonNull String idShortPath) {
         return parse(idShortPath, List.of());
@@ -73,20 +75,16 @@ public final class MongoFilterBuilder{
 
         assert !paths.isEmpty();
 
-        StringBuilder updateKey = new StringBuilder();
+        StringBuilder updateKey = new StringBuilder(ROOT_ELEMENT_KEY);
         List<CriteriaDefinition> filterArray = new ArrayList<>();
-        int filterCounter = 0;
+        int filterCounter = 1;
         int parentIndex = 0;
-
-        updateKey.append(KEY_SUBMODEL_ELEMENTS);
 
         GenericPath rootPath = paths.pop();
 
         assert rootPath instanceof IdShortPath;
         
-        String placeholder = "elem" + filterCounter++;
-        updateKey.append(".$[").append(placeholder).append("]");
-        filterArray.add(buildCriteria(joinKeys(placeholder, KEY_ID_SHORT), ((IdShortPath) rootPath).idShort()));
+        filterArray.add(buildCriteria(joinKeys(ROOT_FILTER, KEY_ID_SHORT), ((IdShortPath) rootPath).idShort()));
 
         while (!paths.isEmpty()) {
             GenericPath segment = paths.pop();
@@ -96,7 +94,7 @@ public final class MongoFilterBuilder{
             parentIndex++;
             
             if (segment instanceof IdShortPath idPath) {
-                placeholder = "elem" + filterCounter++;
+                String placeholder = "elem" + filterCounter++;
                 updateKey.append(".$[").append(placeholder).append("]");
                 filterArray.add(buildCriteria(joinKeys(placeholder, KEY_ID_SHORT), idPath.idShort()));
             } else if (segment instanceof IndexPath ixPath) {

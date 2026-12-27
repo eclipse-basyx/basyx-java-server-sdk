@@ -52,6 +52,8 @@ import org.eclipse.digitaltwin.basyx.submodelservice.DummySubmodelFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.SubmodelServiceHelper;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.ResourceUtils;
@@ -378,6 +380,187 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		CloseableHttpResponse response = requestSubmodelElementValue(SubmodelServiceHelper.SUBMODEL_TECHNICAL_DATA_SUBMODEL_ELEMENT_COLLECTION_ID_SHORT);
 
 		BaSyxHttpTestUtils.assertSameJSONContent(expectedValue, BaSyxHttpTestUtils.getResponseAsString(response));
+	}
+
+	// IDTA-01002-3-0, Annex C.1: a shorter list updates existing positions starting at index zero.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			{"CLst":[1e2, 2.50E-3]}          | NO_CONTENT  | {"CLst":[1e2, 2.50E-3], "Rows":[[], [4, 5]]}
+			{"CLst":[3]}                     | NO_CONTENT  | {"CLst":[3, 2], "Rows":[[], [4, 5]]}
+			{"CLst":[]}                      | NO_CONTENT  | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"Rows":[[], [3]]}               | NO_CONTENT  | {"CLst":[1, 2], "Rows":[[], [3, 5]]}
+			{"CLst":[3], "Rows":[[], [6]]}   | NO_CONTENT  | {"CLst":[3, 2], "Rows":[[], [6, 5]]}
+			{"CLst":[3, 4, 5]}               | NOT_FOUND   | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"Rows":[[3]]}                   | NOT_FOUND   | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"Missing":[3]}                  | NOT_FOUND   | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"CLst":[3, {"min":1,"max":2}]}  | BAD_REQUEST | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			{"CLst":[{"en":"text"}]}         | BAD_REQUEST | {"CLst":[1, 2], "Rows":[[], [4, 5]]}
+			""")
+	public void patchNestedListValuesByPosition(String patch, HttpStatus status, String expected) throws IOException, ParseException {
+		createCollection(getJSONValueAsString("CollectionWithLists.json"));
+		assertCollectionPatch(patch, status, expected);
+	}
+
+	@Test
+	public void patchSingleStringFieldsInListOfCollections() throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[{"modelType":"Property", "idShort":"Label", "valueType":"xs:string", "value":"Old"}]}
+					]},
+					{"modelType":"MultiLanguageProperty", "idShort":"Title", "value":[{"language":"en","text":"Old"}]}
+				]}
+				""");
+
+		String patch = "{\"Items\":[{\"Label\":\"New\"}], \"Title\":[{\"en\":\"Updated\"}]}";
+		assertCollectionPatch(patch, HttpStatus.NO_CONTENT, patch);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "5, 6", "5.5, 6", "3000000000, 4000000000" })
+	public void patchListEntriesWithRangeFields(String min, String max) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[
+							{"modelType":"Property", "idShort":"min", "valueType":"xs:double", "value":"1"},
+							{"modelType":"Property", "idShort":"max", "valueType":"xs:double", "value":"2"},
+							{"modelType":"Property", "idShort":"Unit", "valueType":"xs:string", "value":"bar"}
+						]}
+					]},
+					{"modelType":"SubmodelElementList", "idShort":"Ranges", "typeValueListElement":"Range", "valueTypeListElement":"xs:int",
+					 "value":[{"modelType":"Range", "valueType":"xs:int", "min":"1", "max":"2"}]}
+				]}
+				""");
+
+		String patch = "{\"Items\":[{\"min\":%s,\"max\":%s}], \"Ranges\":[{\"min\":5,\"max\":6}]}".formatted(min, max);
+		String expected = "{\"Items\":[{\"min\":%s,\"max\":%s,\"Unit\":\"bar\"}], \"Ranges\":[{\"min\":5,\"max\":6}]}".formatted(min, max);
+		assertCollectionPatch(patch, HttpStatus.NO_CONTENT, expected);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "5.0, NO_CONTENT, 5", "1e2, NO_CONTENT, 100", "5.5, BAD_REQUEST, 1", "3000000000, BAD_REQUEST, 1" })
+	public void patchRangeListAcceptsExactIntegerBounds(String min, HttpStatus status, String expected) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Ranges", "typeValueListElement":"Range", "valueTypeListElement":"xs:double",
+					 "value":[{"modelType":"Range", "valueType":"xs:double", "min":"1", "max":"200"}]}
+				]}
+				""");
+
+		String bounds = """
+				{"Ranges":[{"min":%s,"max":200}]}
+				""";
+		assertCollectionPatch(bounds.formatted(min), status, bounds.formatted(expected));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "5.5, BAD_REQUEST, 1, 2", "5.0, NO_CONTENT, 5, 6" })
+	public void patchRangeInsideAListEntryWithoutTruncation(String min, HttpStatus status, String expectedMin, String expectedMax) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[
+							{"modelType":"Property","idShort":"Label","valueType":"xs:string","value":"bar"},
+							{"modelType":"Range","idShort":"Pressure","valueType":"xs:double","min":"1","max":"2"}
+						]}
+					]}
+				]}
+				""");
+
+		String patch = """
+				{"Items":[{"Pressure":{"min":%s,"max":6}}]}
+				""".formatted(min);
+		String expected = """
+				{"Items":[{"Label":"bar","Pressure":{"min":%s,"max":%s}}]}
+				""".formatted(expectedMin, expectedMax);
+		assertCollectionPatch(patch, status, expected);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "contentType, value", "first, second" })
+	public void patchListEntryWithAmbiguousFieldNames(String first, String second) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"SubmodelElementCollection", "value":[
+						{"modelType":"SubmodelElementCollection", "value":[
+							{"modelType":"Property", "idShort":"%s", "valueType":"xs:string", "value":"old"},
+							{"modelType":"Property", "idShort":"%s", "valueType":"xs:string", "value":"old"},
+							{"modelType":"Property", "idShort":"Unit", "valueType":"xs:string", "value":"bar"}
+						]}
+					]}
+				]}
+				""".formatted(first, second));
+
+		String patch = """
+				{"Items":[{"%s":"a","%s":"b"}]}
+				""".formatted(first, second);
+		String expected = """
+				{"Items":[{"%s":"a","%s":"b","Unit":"bar"}]}
+				""".formatted(first, second);
+		assertCollectionPatch(patch, HttpStatus.NO_CONTENT, expected);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "20.0, NO_CONTENT", "2e1, NO_CONTENT", "20.5, BAD_REQUEST" })
+	public void patchRangeInListAnnotation(String min, HttpStatus status) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection","idShort":"Coll","value":[
+					{"modelType":"SubmodelElementList","idShort":"Items","typeValueListElement":"AnnotatedRelationshipElement","value":[{
+						"modelType":"AnnotatedRelationshipElement",
+						"first":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:first"}]},
+						"second":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:second"}]},
+						"annotations":[
+							{"modelType":"Property","idShort":"MaxRotationSpeed","valueType":"xs:int","value":"1"},
+							{"modelType":"Range","idShort":"RotationSpeedRange","valueType":"xs:int","min":"1","max":"2"}
+						]
+					}]}
+				]}
+				""");
+
+		String value = "{\"Items\":[" + getJSONValueAsString("value/setAnnotatedRelationshipElementValue.json") + "]}";
+		String patch = value.replaceFirst("20", min);
+		assertCollectionPatch(patch, status, status == HttpStatus.NO_CONTENT ? value : readCollectionValue());
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "RelationshipElement, setAnnotatedRelationshipElementValue.json", "AnnotatedRelationshipElement, setRelationshipElementValue.json" })
+	public void rejectMismatchedRelationshipListEntry(String type, String valueFile) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Items", "typeValueListElement":"%1$s", "value":[{
+						"modelType":"%1$s",
+						"first":{"type":"ExternalReference", "keys":[{"type":"GlobalReference", "value":"urn:first"}]},
+						"second":{"type":"ExternalReference", "keys":[{"type":"GlobalReference", "value":"urn:second"}]}
+					}]}
+				]}
+				""".formatted(type));
+
+		String patch = "{\"Items\":[" + getJSONValueAsString("value/" + valueFile) + "]}";
+		assertCollectionPatch(patch, HttpStatus.BAD_REQUEST, readCollectionValue());
+	}
+
+	private void createCollection(String collection) throws IOException {
+		try (CloseableHttpResponse response = BaSyxHttpTestUtils.executePostOnURL(createSubmodelElementsURL(), collection)) {
+			assertEquals(HttpStatus.CREATED.value(), response.getCode());
+		}
+	}
+
+	private void assertCollectionPatch(String patch, HttpStatus status, String expected) throws IOException, ParseException {
+		try (CloseableHttpResponse response = writeSubmodelElementValue("Coll", patch)) {
+			assertEquals(status.value(), response.getCode());
+			if (status.isError())
+				BaSyxHttpTestUtils.assertJSONValueEquals(BaSyxHttpTestUtils.getResponseAsString(response), "/messages/0/code", Integer.toString(status.value()));
+		}
+
+		BaSyxHttpTestUtils.assertSameJSONContent(expected, readCollectionValue());
+	}
+
+	private String readCollectionValue() throws IOException, ParseException {
+		try (CloseableHttpResponse response = requestSubmodelElementValue("Coll")) {
+			assertEquals(HttpStatus.OK.value(), response.getCode());
+			return BaSyxHttpTestUtils.getResponseAsString(response);
+		}
 	}
 
 	@Test
