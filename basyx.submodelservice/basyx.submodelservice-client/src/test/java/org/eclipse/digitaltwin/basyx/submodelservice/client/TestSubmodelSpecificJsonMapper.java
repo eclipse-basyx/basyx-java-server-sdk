@@ -30,6 +30,13 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
+import java.util.Map;
+
+import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.eclipse.digitaltwin.basyx.deserialization.ValueOnlyJsonDeserializer;
 import org.eclipse.digitaltwin.basyx.submodelservice.client.internal.SubmodelSpecificJsonMapperFactory;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
@@ -39,7 +46,10 @@ import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementCollec
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.ValueOnly;
+import org.eclipse.digitaltwin.basyx.submodelservice.value.mapper.SubmodelElementListValueMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
@@ -73,7 +83,7 @@ class TestSubmodelSpecificJsonMapper {
 		var list = (SubmodelElementListValue) mapper.readValue(json, SubmodelElementValue.class);
 		for (int i = 0; i < 5; i++) {
 			var entity = (EntityValue) list.getSubmodelElementValues().get(0);
-			var fields = (SubmodelElementCollectionValue) list.originalValueOf(entity);
+			var fields = (SubmodelElementCollectionValue) list.useCollectionValue(0);
 			var statements = (SubmodelElementListValue) fields.getValue().get("statements");
 			var statement = (SubmodelElementCollectionValue) statements.getSubmodelElementValues().get(0);
 			list = (SubmodelElementListValue) entity.getStatements().get(0).getSubmodelElementValue();
@@ -158,6 +168,47 @@ class TestSubmodelSpecificJsonMapper {
 		units.getSubmodelElementValues().set(0, mapper.readValue("6", SubmodelElementValue.class));
 
 		assertEquals(mapper.readTree(json.replace("[4,5]", "[6,5]")), mapper.readTree(mapper.writeValueAsString(list)));
+	}
+
+	@Test
+	void preserveEveryFieldOfAListNamedSpecificAssetIds() {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = """
+				[{"entityType":"CoManagedEntity","statements":[],"specificAssetIds":[{"Value":4,"Tag":3}]}]
+				""";
+		var list = mapper.readValue(json, SubmodelElementValue.class);
+		assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(list)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void localAndSerializedWritesUseTheSameEditedStatements(boolean editAsCollection) {
+		var mapper = new SubmodelSpecificJsonMapperFactory().create();
+		String json = """
+				[{"entityType":"CoManagedEntity","statements":[{"Label":1}]}]
+				""";
+		var list = (SubmodelElementListValue) mapper.readValue(json, SubmodelElementValue.class);
+		var edited = mapper.readValue("2", SubmodelElementValue.class);
+		var entity = (EntityValue) list.getSubmodelElementValues().get(0);
+		if (editAsCollection) {
+			var entry = (SubmodelElementCollectionValue) list.useCollectionValue(0);
+			var statements = (SubmodelElementListValue) entry.getValue().get("statements");
+			statements.getSubmodelElementValues().set(0, new SubmodelElementCollectionValue(Map.of("Label", edited)));
+		} else {
+			entity.getStatements().set(0, new ValueOnly("Label", edited));
+		}
+
+		var label = new DefaultProperty.Builder().idShort("Label").valueType(DataTypeDefXsd.INT).value("0").build();
+		var statement = new DefaultSubmodelElementCollection.Builder().value(List.of(label)).build();
+		var statements = new DefaultSubmodelElementList.Builder().idShort("statements").value(List.of(statement)).build();
+		var type = new DefaultProperty.Builder().idShort("entityType").valueType(DataTypeDefXsd.STRING).build();
+		var target = new DefaultSubmodelElementCollection.Builder().value(List.of(type, statements)).build();
+		var elements = new DefaultSubmodelElementList.Builder().value(List.of(target)).build();
+		assertEquals(mapper.readTree(json.replace("1", "2")), mapper.readTree(mapper.writeValueAsString(list)));
+		var selected = list.getSubmodelElementValues().get(0);
+		new SubmodelElementListValueMapper(elements).setValue(list);
+		assertEquals("2", label.getValue());
+		assertSame(selected, list.getSubmodelElementValues().get(0));
 	}
 
 	@Test

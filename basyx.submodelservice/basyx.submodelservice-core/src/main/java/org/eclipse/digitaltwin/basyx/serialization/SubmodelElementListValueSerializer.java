@@ -26,8 +26,6 @@
 
 package org.eclipse.digitaltwin.basyx.serialization;
 
-import org.eclipse.digitaltwin.basyx.submodelservice.value.FileBlobValue;
-import org.eclipse.digitaltwin.basyx.submodelservice.value.RangeValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementListValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.SubmodelElementValue;
 
@@ -47,8 +45,7 @@ public class SubmodelElementListValueSerializer extends ValueSerializer<Submodel
 	public void serialize(SubmodelElementListValue value, JsonGenerator gen, SerializationContext serializers) {
 		gen.writeStartArray();
 		for (SubmodelElementValue element : value.getSubmodelElementValues()) {
-			// Integer and string getters can coerce JSON scalars. Other DTOs can have mutable children.
-			gen.writePOJO(element instanceof RangeValue || element instanceof FileBlobValue ? value.originalValueOf(element) : element);
+			gen.writePOJO(value.valueForSerialization(element));
 		}
 		gen.writeEndArray();
 	}

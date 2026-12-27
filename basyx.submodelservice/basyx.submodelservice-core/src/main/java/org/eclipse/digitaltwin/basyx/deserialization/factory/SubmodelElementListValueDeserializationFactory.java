@@ -35,6 +35,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import org.eclipse.digitaltwin.basyx.submodelservice.value.AnnotatedRelationshipElementValue;
 import org.eclipse.digitaltwin.basyx.submodelservice.value.EntityValue;
@@ -74,7 +75,7 @@ public class SubmodelElementListValueDeserializationFactory {
 	 */
 	public SubmodelElementListValue create() throws JacksonException {
 		List<SubmodelElementValue> values = new ArrayList<>();
-		Map<SubmodelElementValue, SubmodelElementCollectionValue> originalFields = new IdentityHashMap<>();
+		Map<SubmodelElementValue, Supplier<SubmodelElementCollectionValue>> originalFields = new IdentityHashMap<>();
 		SubmodelElementValueDeserializationFactory factory = new SubmodelElementValueDeserializationFactory();
 
 		// A partial collection can have the same field names as a Range, File or relationship.
@@ -86,10 +87,13 @@ public class SubmodelElementListValueDeserializationFactory {
 			}
 
 			SubmodelElementValue typed = tryTypedItem(factory, element);
-			var fields = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element).create(typed);
-			if (typed != null)
-				originalFields.put(typed, fields);
-			values.add(typed == null ? fields : typed);
+			var fields = new SubmodelElementCollectionValueDeserializationFactory(ctxt, element);
+			if (typed == null) {
+				values.add(fields.create());
+			} else {
+				originalFields.put(typed, fields.collectionView(typed));
+				values.add(typed);
+			}
 		}
 
 		return new SubmodelElementListValue(values, originalFields);
@@ -98,7 +102,7 @@ public class SubmodelElementListValueDeserializationFactory {
 	private SubmodelElementValue tryTypedItem(SubmodelElementValueDeserializationFactory factory, JsonNode element) {
 		String children = null;
 		if (isTypeOfEntityValue(element)) {
-			if (!ENTITY_FIELDS.containsAll(element.propertyNames()))
+			if (!hasEntityFields(element))
 				return null;
 			children = "statements";
 		} else if (isTypeOfAnnotatedRelationshipElementValue(element)) {
@@ -134,6 +138,26 @@ public class SubmodelElementListValueDeserializationFactory {
 	private void readChildren(JsonNode children, List<ValueOnly> values) {
 		for (JsonNode child : children)
 			values.add(ctxt.readTreeAsValue(child, ValueOnly.class));
+	}
+
+	private static boolean hasEntityFields(JsonNode element) {
+		if (!ENTITY_FIELDS.containsAll(element.propertyNames()) || !element.get("entityType").isString())
+			return false;
+		if (element.has("globalAssetId") && !element.get("globalAssetId").isString())
+			return false;
+		JsonNode ids = element.get("specificAssetIds");
+		if (ids == null)
+			return true;
+		if (!ids.isArray())
+			return false;
+		for (JsonNode id : ids) {
+			if (!id.isObject() || id.size() != (id.has("externalSubjectId") ? 2 : 1))
+				return false;
+			var pair = id.properties().iterator().next();
+			if (pair.getKey().equals("externalSubjectId") || !pair.getValue().isString())
+				return false;
+		}
+		return true;
 	}
 
 	private static boolean hasNamedValues(JsonNode children) {

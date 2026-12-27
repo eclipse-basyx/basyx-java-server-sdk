@@ -177,8 +177,7 @@ public class ValueMapperUtil {
 
 		for (int i = 0; i < values.size(); i++) {
 			SubmodelElement target = elements.get(i);
-			SubmodelElementValue item = values.get(i);
-			setValue(target, target instanceof SubmodelElementCollection ? list.originalValueOf(item) : item);
+			setValue(target, list.valueForTarget(i, target));
 		}
 	}
 	
