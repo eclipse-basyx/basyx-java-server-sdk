@@ -179,8 +179,12 @@ public class SubmodelElementValueDeserializationFactory {
 
 	// A collection can share field names with a typed object. Leave collection traversal to the caller.
 	private SubmodelElementValue createTypedObject(DeserializationContext ctxt, JsonNode node) {
-		if (isTypeOfRangeValue(node))
+		if (isTypeOfRangeValue(node)) {
+			// RangeValue uses primitive bounds. Jackson would silently turn null into zero.
+			if (node.get("min").isNull() || node.get("max").isNull())
+				throw new IllegalArgumentException("Range bounds cannot be null");
 			return ctxt.readTreeAsValue(node, RangeValue.class);
+		}
 		if (isTypeOfFileBlobValue(node))
 			return ctxt.readTreeAsValue(node, FileBlobValue.class);
 		if (isTypeOfEntityValue(node))

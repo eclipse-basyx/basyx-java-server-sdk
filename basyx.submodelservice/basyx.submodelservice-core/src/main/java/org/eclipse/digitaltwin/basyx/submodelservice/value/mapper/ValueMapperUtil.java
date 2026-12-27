@@ -147,7 +147,7 @@ public class ValueMapperUtil {
 	 * 
 	 */
 	public static void setValueOfSubmodelElementWithValueOnly(Collection<? extends SubmodelElement> submodelElements, List<ValueOnly> valueOnlies) {
-		submodelElements.stream().forEach(submodelElement -> setValue(submodelElement, ValueMapperUtil.getSubmodelElementValue(submodelElement, valueOnlies)));
+		submodelElements.stream().forEach(submodelElement -> setNestedValue(submodelElement, ValueMapperUtil.getSubmodelElementValue(submodelElement, valueOnlies)));
 	}
 
 	public static void setValueOfSubmodelElementWithValueOnly(Collection<SubmodelElement> submodelElements, Map<String, SubmodelElementValue> valueOnlies) {
@@ -157,7 +157,7 @@ public class ValueMapperUtil {
 			if (element == null)
 				throw new ElementDoesNotExistException(idShort);
 
-			setValue(element, value);
+			setNestedValue(element, value);
 		});
 	}
 	
@@ -173,7 +173,7 @@ public class ValueMapperUtil {
 			throw new ElementDoesNotExistException("[" + submodelElements.size() + "]");
 
 		for (int i = 0; i < submodelElementValues.size(); i++)
-			setValue(submodelElements.get(i), submodelElementValues.get(i));
+			setNestedValue(submodelElements.get(i), submodelElementValues.get(i));
 	}
 	
 	// The decoder keeps 5.0 and 1e2 as collection fields to preserve their original JSON.
@@ -210,6 +210,16 @@ public class ValueMapperUtil {
 				.anyMatch(pair -> pair.getKey().isInstance(submodelElement) && pair.getValue().isInstance(submodelElementValue));
 	}
 
+	// Only the nested decoder checks that typed objects preserve all original collection fields.
+	private static void setNestedValue(SubmodelElement submodelElement, SubmodelElementValue submodelElementValue) {
+		if (submodelElement instanceof SubmodelElementCollection)
+			submodelElementValue = SubmodelElementCollectionValueDeserializationFactory.asCollection(submodelElementValue);
+		else if (submodelElement instanceof Range && submodelElementValue instanceof SubmodelElementCollectionValue fields)
+			submodelElementValue = toRangeValue(fields);
+
+		setValue(submodelElement, submodelElementValue);
+	}
+
 	/**
 	 * Applies a direct or nested ValueOnly update using the stored element to resolve ambiguous JSON shapes.
 	 *
@@ -225,11 +235,6 @@ public class ValueMapperUtil {
 					.collect(Collectors.toList());
 			submodelElementValue = new SubmodelElementListValue(items);
 		}
-
-		if (submodelElement instanceof SubmodelElementCollection)
-			submodelElementValue = SubmodelElementCollectionValueDeserializationFactory.asCollection(submodelElementValue);
-		else if (submodelElement instanceof Range && submodelElementValue instanceof SubmodelElementCollectionValue fields)
-			submodelElementValue = toRangeValue(fields);
 
 		if (!isRelatedToSubmodelElement(submodelElement, submodelElementValue))
 			throw new IllegalArgumentException("Incompatible value for " + submodelElement.getClass().getSimpleName());

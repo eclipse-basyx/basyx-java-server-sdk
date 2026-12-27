@@ -440,6 +440,32 @@ public abstract class SubmodelServiceSubmodelElementsTestSuiteHTTP {
 		assertCollectionPatch(patch, HttpStatus.NO_CONTENT, expected);
 	}
 
+	@Test
+	public void rejectDirectCollectionPatchWithLossyRangeConversion() throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"Property", "idShort":"min", "valueType":"xs:double", "value":"1"},
+					{"modelType":"Property", "idShort":"max", "valueType":"xs:double", "value":"2"}
+				]}
+				""");
+
+		assertCollectionPatch("{\"min\":1.75,\"max\":6.25}", HttpStatus.BAD_REQUEST, "{\"min\":1,\"max\":2}");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "null, 66", "3, null" })
+	public void rejectDirectRangeListPatchWithNullBound(String min, String max) throws IOException, ParseException {
+		createCollection("""
+				{"modelType":"SubmodelElementCollection", "idShort":"Coll", "value":[
+					{"modelType":"SubmodelElementList", "idShort":"Ranges", "typeValueListElement":"Range", "valueTypeListElement":"xs:int",
+					 "value":[{"modelType":"Range", "valueType":"xs:int", "min":"1", "max":"2"}]}
+				]}
+				""");
+
+		String bounds = "[{\"min\":%s,\"max\":%s}]";
+		assertValuePatch("Coll.Ranges", bounds.formatted(min, max), HttpStatus.BAD_REQUEST, bounds.formatted(1, 2));
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "5.0, NO_CONTENT, 5", "1e2, NO_CONTENT, 100", "5.5, BAD_REQUEST, 1", "3000000000, BAD_REQUEST, 1" })
 	public void patchRangeListAcceptsExactIntegerBounds(String min, HttpStatus status, String expected) throws IOException, ParseException {
