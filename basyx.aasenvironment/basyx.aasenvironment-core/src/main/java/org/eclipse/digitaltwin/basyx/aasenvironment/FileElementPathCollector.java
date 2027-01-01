@@ -107,6 +107,16 @@ public class FileElementPathCollector implements AssetAdministrationShellElement
 	}
 
 	@Override
+	public void visit(Entity entity) {
+		if (entity == null)
+			return;
+
+		submodelElementStack.push(entity);
+		AssetAdministrationShellElementWalkerVisitor.super.visit(entity);
+		submodelElementStack.pop();
+	}
+
+	@Override
 	public void visit(File file) {
 		if (file == null)
 			return;
