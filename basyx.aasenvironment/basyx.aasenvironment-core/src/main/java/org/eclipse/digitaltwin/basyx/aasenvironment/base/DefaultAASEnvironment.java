@@ -133,6 +133,8 @@ public class DefaultAASEnvironment implements AasEnvironment {
 				stack.addAll(collection.getValue());
 			} else if (submodelElement instanceof SubmodelElementList list) {
 				stack.addAll(list.getValue());
+			} else if (submodelElement instanceof Entity entity) {
+				stack.addAll(emptyIfNull(entity.getStatements()));
 			}
 		}
 

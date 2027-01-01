@@ -26,13 +26,19 @@
 package org.eclipse.digitaltwin.basyx.aasenvironment;
 
 import static org.eclipse.digitaltwin.basyx.aasenvironment.IdShortPathTestHelper.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEntity;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultFile;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -53,6 +59,18 @@ public class TestFileElementPathCollector {
 		assertTrue(actualIdShortPathElements.containsAll(expectedIdShortPathElements));
 	}
 	
+	@Test
+	public void keepsEntityInPathOnlyForItsStatements() {
+		SubmodelElement nested = new DefaultFile.Builder().idShort("Manual").build();
+		SubmodelElement entity = new DefaultEntity.Builder().idShort("Motor").statements(nested).build();
+		SubmodelElement sibling = new DefaultFile.Builder().idShort("Diagram").build();
+		SubmodelElement collection = new DefaultSubmodelElementCollection.Builder().idShort("Assembly").value(List.of(entity, sibling)).build();
+		Submodel submodel = new DefaultSubmodel.Builder().id("urn:example:assembly").submodelElements(collection).build();
+
+		List<List<SubmodelElement>> paths = new FileElementPathCollector(submodel).collect();
+		assertEquals(List.of(List.of(collection, entity, nested), List.of(collection, sibling)), paths);
+	}
+
 	@Test
 	public void findIdShortPathWithMultipleFilesInPath() {
 		List<List<SubmodelElement>> expectedIdShortPathElements = createScenarioWithMultipleFileElements();

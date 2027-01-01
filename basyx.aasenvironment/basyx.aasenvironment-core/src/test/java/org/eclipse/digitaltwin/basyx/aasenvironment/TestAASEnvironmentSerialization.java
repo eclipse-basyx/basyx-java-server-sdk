@@ -37,14 +37,19 @@ import org.eclipse.digitaltwin.aas4j.v3.model.*;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetInformation;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultConceptDescription;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEntity;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultFile;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodel;
 import org.eclipse.digitaltwin.basyx.aasenvironment.base.DefaultAASEnvironment;
+import org.eclipse.digitaltwin.basyx.aasenvironment.environmentloader.CompleteEnvironment;
+import org.eclipse.digitaltwin.basyx.aasenvironment.environmentloader.CompleteEnvironment.EnvironmentType;
 import org.eclipse.digitaltwin.basyx.aasrepository.AasRepository;
 import org.eclipse.digitaltwin.basyx.aasrepository.backend.CrudAasRepositoryFactory;
 import org.eclipse.digitaltwin.basyx.aasservice.backend.InMemoryAasBackend;
 import org.eclipse.digitaltwin.basyx.conceptdescriptionrepository.ConceptDescriptionRepository;
 import org.eclipse.digitaltwin.basyx.conceptdescriptionrepository.backend.CrudConceptDescriptionRepositoryFactory;
 import org.eclipse.digitaltwin.basyx.conceptdescriptionrepository.backend.InMemoryConceptDescriptionBackend;
+import org.eclipse.digitaltwin.basyx.core.exceptions.ZipBombException;
 import org.eclipse.digitaltwin.basyx.core.filerepository.InMemoryFileRepository;
 import org.eclipse.digitaltwin.basyx.core.pagination.PaginationInfo;
 import org.eclipse.digitaltwin.basyx.submodelrepository.SubmodelRepository;
@@ -57,6 +62,7 @@ import org.junit.jupiter.api.Test;
 import org.xml.sax.SAXException;
 
 import java.io.ByteArrayInputStream;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -138,6 +144,37 @@ public class TestAASEnvironmentSerialization {
 		validateXml(xmlSerialization, aasIdsIncluded, submodelIdsIncluded, includeConceptDescription);
 
 		validateRepositoriesState();
+	}
+
+	@Test
+	public void roundTripFilesInEntityStatements() throws SerializationException, IOException, DeserializationException, InvalidFormatException, ZipBombException {
+		String id = "urn:example:sbom";
+		Submodel submodel = new DefaultSubmodel.Builder().id(id)
+				.submodelElements(List.of(componentWithFile("Motor"), componentWithFile("Sensor"))).build();
+		submodelRepository.createSubmodel(submodel);
+		byte[] motor = { 1, 2 };
+		byte[] sensor = { 3, 4 };
+		submodelRepository.setFileValue(id, "Motor.Manual", "motor.bin", "application/octet-stream", new ByteArrayInputStream(motor));
+		submodelRepository.setFileValue(id, "Sensor.Manual", "sensor.bin", "application/octet-stream", new ByteArrayInputStream(sensor));
+
+		byte[] archive = aasEnvironment.createAASXAASEnvironmentSerialization(List.of(), List.of(id), false);
+		CompleteEnvironment imported = CompleteEnvironment.fromInputStream(new ByteArrayInputStream(archive), EnvironmentType.AASX);
+		assertEquals(2, imported.getRelatedFiles().size());
+
+		SubmodelRepository target = CrudSubmodelRepositoryFactory.builder().backend(new InMemorySubmodelBackend())
+				.fileRepository(new InMemoryFileRepository()).create();
+		new DefaultAASEnvironment(aasRepository, target, conceptDescriptionRepository).loadEnvironment(imported);
+
+		try (InputStream motorFile = target.getFileByPathSubmodelAsStream(id, "Motor.Manual");
+				InputStream sensorFile = target.getFileByPathSubmodelAsStream(id, "Sensor.Manual")) {
+			assertArrayEquals(motor, motorFile.readAllBytes());
+			assertArrayEquals(sensor, sensorFile.readAllBytes());
+		}
+	}
+
+	private Entity componentWithFile(String idShort) {
+		return new DefaultEntity.Builder().idShort(idShort).entityType(EntityType.CO_MANAGED_ENTITY)
+				.statements(new DefaultFile.Builder().idShort("Manual").contentType("application/octet-stream").build()).build();
 	}
 
 	@Test
